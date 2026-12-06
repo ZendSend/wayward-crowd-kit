@@ -63,6 +63,8 @@ Already have a Cloudflare account? Just log in and go to step 2.
 
 ![Kit code pasted, Deploy](img/n4-paste-code.jpg)
 
+*Note: the kit code is kept up to date by the kit maker, so the text you copy may be newer than what the screenshots show (version number, wording, page layout). That's normal. Always copy from the link above to get the latest.*
+
 ## 6. Link the bucket
 
 On your Worker: **Settings** › **Bindings** › **+ Add binding** › **R2 bucket** › **Add Binding**. Variable name: `PICS` (capitals, exactly). R2 bucket: pick yours. Press **Deploy**.
