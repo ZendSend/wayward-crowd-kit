@@ -42,6 +42,8 @@ Each by-hand step is one screen, with a direct link below.
 
 ### Faster route: easy setup (no GitHub, needs Node.js)
 
+*Tested for real on 6 Dec 2026 (Windows, Node 24): it made `hancock-kit` and the bucket `hancock-kit-pics`, the Boa Hancock test pack published (5 pictures), and the game added it.*
+
 Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and links it as `PICS`.
 
 1. Do steps 1 and 2 below (sign up, turn on R2).
@@ -53,7 +55,7 @@ Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and link
    - **Linux:** in a terminal in the unzipped folder, run `./setup-linux.sh`.
 5. Type a name for your kit, like `hancock-kit`, and press Enter.
 6. Your browser opens a Cloudflare page: press **Allow**.
-7. Wait. It ends with `Your kit: https://hancock-kit.<your-name>.workers.dev`.
+7. Wait about a minute. It makes a bucket named after your kit (like `hancock-kit-pics`) and ends with `Your kit: https://hancock-kit.<your-name>.workers.dev`.
 8. Go to step 7 below (open your kit, make your owner key).
 
 To update the kit code later, download the zip again and run setup with the same name. It's safe to repeat.
