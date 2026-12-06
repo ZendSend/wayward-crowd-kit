@@ -22,7 +22,7 @@ the `build` line in [wrangler.jsonc](wrangler.jsonc), which Cloudflare runs befo
 
 **It never** sends anything to the Guidepost or anyone else, reads your other repositories, Workers, buckets or domains, installs anything on your PC (the optional easy setup only uses Node.js you install yourself), or charges anything by itself.
 
-**Easiest, no GitHub: [step-by-step guide with screenshots](docs/OWNER-GUIDE.md)** (paste one file into Cloudflare's dashboard). **Faster, no GitHub, needs Node.js:** download the zip, double-click `setup-windows.bat` (or run `setup-mac-linux.sh`); it makes the Worker and bucket and links them for you (see the guide's *Faster route*). The button below is the other way, and needs GitHub. Turn on R2 in your Cloudflare first (R2 › Add R2 subscription, $0 within 10 GB), or the first build fails.
+**Easiest, no GitHub: [step-by-step guide with screenshots](docs/OWNER-GUIDE.md)** (paste one file into Cloudflare's dashboard). **Faster, no GitHub, needs Node.js:** download the zip, double-click `setup-windows.bat` (Windows), right-click › Open `setup-mac.command` (Mac), or run `./setup-linux.sh` (Linux); it makes the Worker and bucket and links them for you (see the guide's *Faster route*). The button below is the other way, and needs GitHub. Turn on R2 in your Cloudflare first (R2 › Add R2 subscription, $0 within 10 GB), or the first build fails.
 
 ## After deploying
 

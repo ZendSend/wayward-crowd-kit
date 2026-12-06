@@ -47,7 +47,10 @@ Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and link
 1. Do steps 1 and 2 below (sign up, turn on R2).
 2. Install **Node.js** (the LTS version) from [nodejs.org](https://nodejs.org). Once only.
 3. Download the kit: [wayward-crowd-kit zip](https://github.com/ZendSend/wayward-crowd-kit/archive/refs/heads/main.zip) (no GitHub account needed). Unzip it.
-4. Double-click **setup-windows.bat** (Mac/Linux: run `setup-mac-linux.sh`).
+4. Start the setup for your computer:
+   - **Windows:** double-click **setup-windows.bat**. If Windows says *Windows protected your PC*, press **More info › Run anyway**.
+   - **Mac:** right-click **setup-mac.command › Open**, then **Open** again (the first time only; Mac blocks double-click on files from the internet).
+   - **Linux:** in a terminal in the unzipped folder, run `./setup-linux.sh`.
 5. Type a name for your kit, like `hancock-kit`, and press Enter.
 6. Your browser opens a Cloudflare page: press **Allow**.
 7. Wait. It ends with `Your kit: https://hancock-kit.<your-name>.workers.dev`.

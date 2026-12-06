@@ -1,5 +1,5 @@
 // Wayward crowd pack kit: easy setup. Makes your Worker, makes your picture bucket and links them, in one go.
-// Run it with setup-windows.bat (Windows) or setup-mac-linux.sh (Mac/Linux). Needs Node.js 20+.
+// Run it with setup-windows.bat (Windows), setup-mac.command (Mac) or setup-linux.sh (Linux). Needs Node.js 20+.
 // It only creates: one Worker (the name you pick) and one R2 bucket linked to it as PICS. Nothing else.
 import { spawnSync } from 'node:child_process'
 import { writeFileSync, existsSync } from 'node:fs'
