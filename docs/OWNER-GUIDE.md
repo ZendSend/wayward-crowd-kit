@@ -35,9 +35,25 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 
 - Turning on R2 is a $0 checkout, and Cloudflare only lets the account owner do it.
 - A Worker can't make its own bucket or link one to itself. That would need a Cloudflare API token: more steps and a secret to keep safe.
-- A one-click Deploy button can do steps 3 to 6 at once, but it needs a GitHub account, so this guide doesn't use it. If you already have GitHub, see the [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md).
+- Steps 3 to 6 **can** be done for you, with no GitHub: see **Faster route: easy setup** just below. It needs Node.js installed on your computer.
+- If you already have GitHub, the [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md) also does steps 3 to 6.
 
 Each by-hand step is one screen, with a direct link below.
+
+### Faster route: easy setup (no GitHub, needs Node.js)
+
+Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and links it as `PICS`.
+
+1. Do steps 1 and 2 below (sign up, turn on R2).
+2. Install **Node.js** (the LTS version) from [nodejs.org](https://nodejs.org). Once only.
+3. Download the kit: [wayward-crowd-kit zip](https://github.com/ZendSend/wayward-crowd-kit/archive/refs/heads/main.zip) (no GitHub account needed). Unzip it.
+4. Double-click **setup-windows.bat** (Mac/Linux: run `setup-mac-linux.sh`).
+5. Type a name for your kit, like `hancock-kit`, and press Enter.
+6. Your browser opens a Cloudflare page: press **Allow**.
+7. Wait. It ends with `Your kit: https://hancock-kit.<your-name>.workers.dev`.
+8. Go to step 7 below (open your kit, make your owner key).
+
+To update the kit code later, download the zip again and run setup with the same name. It's safe to repeat.
 
 ---
 

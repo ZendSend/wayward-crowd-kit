@@ -20,9 +20,9 @@ Pressing Deploy does exactly these things, all on **your** accounts. Each can be
 Steps 4a to 4c run in the deploy command, which Cloudflare shows you pre-filled before you press Deploy:
 the `build` line in [wrangler.jsonc](wrangler.jsonc), which Cloudflare runs before every deploy (it creates the bucket if missing and sets the public address, CORS rule and cleanup rule). Read [scripts/setup-bucket.mjs](scripts/setup-bucket.mjs): it prints every command before it runs it, and only touches the bucket named in [wrangler.jsonc](wrangler.jsonc).
 
-**It never** sends anything to the Guidepost or anyone else, reads your other repositories, Workers, buckets or domains, installs anything on your PC, or charges anything by itself.
+**It never** sends anything to the Guidepost or anyone else, reads your other repositories, Workers, buckets or domains, installs anything on your PC (the optional easy setup only uses Node.js you install yourself), or charges anything by itself.
 
-**Easiest, no GitHub: [step-by-step guide with screenshots](docs/OWNER-GUIDE.md)** (paste one file into Cloudflare's dashboard). The button below is the other way, and needs GitHub. Turn on R2 in your Cloudflare first (R2 › Add R2 subscription, $0 within 10 GB), or the first build fails.
+**Easiest, no GitHub: [step-by-step guide with screenshots](docs/OWNER-GUIDE.md)** (paste one file into Cloudflare's dashboard). **Faster, no GitHub, needs Node.js:** download the zip, double-click `setup-windows.bat` (or run `setup-mac-linux.sh`); it makes the Worker and bucket and links them for you (see the guide's *Faster route*). The button below is the other way, and needs GitHub. Turn on R2 in your Cloudflare first (R2 › Add R2 subscription, $0 within 10 GB), or the first build fails.
 
 ## After deploying
 
