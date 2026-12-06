@@ -14,7 +14,7 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 | 2 | Turn on R2 (picture storage) | [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) |
 | 3 | Make a bucket for your pictures | [Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new) |
 | 4 | Make a Worker (your kit) | [Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) |
-| 5 | Paste the kit code into it | [Kit code](https://raw.githubusercontent.com/ZendSend/wayward-crowd-kit/main/src/index.js) |
+| 5 | Paste the kit code into it | [Kit code](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js) |
 | 6 | Link the bucket to the Worker | Worker › Settings › Bindings |
 | 7 | Open your kit, make your owner key | Your Worker's **Visit** button |
 | 8 | Publish your pack | Your kit page |
@@ -46,7 +46,7 @@ Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and link
 
 1. Do steps 1 and 2 below (sign up, turn on R2).
 2. Install **Node.js** (the LTS version) from [nodejs.org](https://nodejs.org). Once only.
-3. Download the kit: [wayward-crowd-kit zip](https://github.com/ZendSend/wayward-crowd-kit/archive/refs/heads/main.zip) (no GitHub account needed). Unzip it.
+3. Download the kit: [wayward-crowd-kit zip](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/archive/main/wayward-crowd-kit-main.zip) (no account needed). Unzip it.
 4. Start the setup for your computer:
    - **Windows:** double-click **setup-windows.bat**. If Windows says *Windows protected your PC*, press **More info › Run anyway**.
    - **Mac:** right-click **setup-mac.command › Open**, then **Open** again (the first time only; Mac blocks double-click on files from the internet).
@@ -94,7 +94,7 @@ Already have a Cloudflare account? Just log in and go to step 2.
 
 ## 5. Paste the kit code
 
-1. Open the [kit code](https://raw.githubusercontent.com/ZendSend/wayward-crowd-kit/main/src/index.js) (a plain text page; no GitHub account needed). Click on it, press **Ctrl+A**, then **Ctrl+C**.
+1. Open the [kit code](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js) (a plain text page; no account needed). Click on it, press **Ctrl+A**, then **Ctrl+C**.
 2. Back on your Worker, press **Edit code** (top right). Click `worker.js` on the left if it isn't open.
 3. Click in the code, press **Ctrl+A**, then **Ctrl+V**. The file now starts with `// Wayward crowd pack kit`.
 4. Press **Deploy** (top right). Cloudflare shows *Version saved*.
