@@ -20,6 +20,25 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 | 8 | Publish your pack | Your kit page |
 | 9 | Players add your link in the game | Game › Image packs |
 
+### What you do, and what the kit does for you
+
+| You do (once, by hand) | The kit does for you (every time) |
+|---|---|
+| Sign up and log in | Checks its own setup and shows what's missing, with a fix link |
+| Turn on R2 | Makes your owner key |
+| Make the bucket | Checks your pack against the game's rules before publishing |
+| Make the Worker | Uploads only new or changed pictures |
+| Paste the kit code | Serves your pictures to players (no public bucket or extra settings) |
+| Link the bucket as `PICS` | Gives you the `pack.json` link to share |
+
+**Why the left side can't be automated:**
+
+- Turning on R2 is a $0 checkout, and Cloudflare only lets the account owner do it.
+- A Worker can't make its own bucket or link one to itself. That would need a Cloudflare API token: more steps and a secret to keep safe.
+- A one-click Deploy button can do steps 3 to 6 at once, but it needs a GitHub account, so this guide doesn't use it. If you already have GitHub, see the [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md).
+
+Each by-hand step is one screen, with a direct link below.
+
 ---
 
 ## 1. Sign up and log in to Cloudflare
