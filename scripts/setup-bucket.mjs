@@ -2,6 +2,8 @@
 // It only touches the bucket named in wrangler.jsonc. If a step fails, the kit's page shows how to do it by hand.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+// Keep error text short and free of private details: no colour codes, no account IDs, no API paths.
+const clean = (m) => m.replace(/\u001b\[[0-9;]*m/g, '').replace(/[0-9a-f]{32}/gi, '[account]').replace(/\/accounts\/[^\s)]+/g, '/accounts/…').trim().slice(0, 200)
 
 const cfg = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
 const bucket = (cfg.match(/"bucket_name"\s*:\s*"([^"]+)"/) || [])[1]
@@ -13,13 +15,13 @@ if (!process.env.WORKERS_CI && !process.env.CLOUDFLARE_API_TOKEN && process.argv
 function step(name, args) {
   console.log('\n> wrangler ' + args.join(' '))
   try { const out = execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); console.log(out.trim()); results.push({ name, ok: true }); return out }
-  catch (e) { const msg = String((e.stderr || '') + (e.stdout || '') || e.message).trim(); console.log('FAILED: ' + msg); results.push({ name, ok: false, why: msg.slice(0, 300) }); return '' }
+  catch (e) { const msg = String((e.stderr || '') + (e.stdout || '') || e.message).trim(); console.log('FAILED: ' + msg); results.push({ name, ok: false, why: clean(msg) }); return '' }
 }
 // 1. Make sure the picture storage exists (needs R2 turned on in the account).
 {
   const out = step('create picture storage if missing', ['r2', 'bucket', 'create', bucket])
   const last = results[results.length - 1]
-  if (!last.ok && /already exists|already own/i.test(last.why || '')) { last.ok = true; last.name += ' (already there)' }
+  if (!last.ok && /already exists|already own/i.test(last.why || '')) { last.ok = true; last.name += ' (already there)'; delete last.why }
   else if (!last.ok) { console.error('\nCould not create the picture storage. If R2 is not turned on yet: Cloudflare > R2 > Add R2 subscription ($0 within the free 10 GB), then retry the build.'); process.exit(1) }
 }
 step('public address', ['r2', 'bucket', 'dev-url', 'enable', bucket, '-y'])
