@@ -1,0 +1,41 @@
+# GitGud (gitgud.io) is this repo's main copy; GitHub is a mirror of it. This keeps both the same,
+# both ways, after every GitHub push and every 15 minutes for changes made on GitGud.
+# Rules are at the top of .github/sync-gitgud.sh (GitGud wins a clash; nothing is lost).
+# Secrets (GitHub › Settings › Secrets and variables › Actions):
+#   GITGUD_TOKEN  : GitGud personal token, scopes api + write_repository (needed)
+#   GH_SYNC_TOKEN : GitHub fine-grained token, this repo, Contents + Workflows read/write (optional:
+#                   without it, changes pulled from GitGud don't start deploys and can't change workflow files)
+# Another GitGud path? Add a variable GITGUD_PROJECT like you/your-project.
+name: Sync with GitGud
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  delete:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: sync-gitgud, cancel-in-progress: false }
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.GITGUD_TOKEN }}
+      GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
+      GITGUD_PROJECT: ${{ vars.GITGUD_PROJECT || 'ExTendZone/wayward-crowd-kit' }}
+      EVENT_NAME: ${{ github.event_name }}
+      REF_TYPE: ${{ github.event.ref_type }}
+      DELETED_REF: ${{ github.event_name == 'delete' && github.event.ref || '' }}
+    steps:
+      - name: Skip if not set up
+        if: env.TOKEN == ''
+        run: echo "::warning::No GITGUD_TOKEN secret, so GitGud and GitHub were not synced."
+      - uses: actions/checkout@v4
+        if: env.TOKEN != ''
+        with:
+          fetch-depth: 0
+      - name: Sync
+        if: env.TOKEN != ''
+        run: bash .github/sync-gitgud.sh
