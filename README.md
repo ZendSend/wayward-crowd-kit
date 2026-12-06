@@ -1,0 +1,39 @@
+# Wayward crowd pack kit
+
+Host your own Wayward image pack online, **on your own free Cloudflare account**. Nobody else hosts your pictures. Version 0.1.0 does pack hosting and publishing; the crowd features (gallery, helpers, votes) come next.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ZendSend/wayward-crowd-kit)
+
+## Read this before you press Deploy
+
+Pressing Deploy does exactly these things, all on **your** accounts. Each can be undone.
+
+| # | What | Where | Name | Undo |
+|---|---|---|---|---|
+| 1 | A copy of this code | Your GitHub | `wayward-crowd-kit` (you can rename it) | GitHub › repo › Settings › Delete |
+| 2 | Cloudflare's GitHub app reads that one copy to build it | Your GitHub | Cloudflare Workers and Pages | GitHub › Settings › Applications |
+| 3 | The Worker (this kit's small program) | Your Cloudflare | `wayward-crowd-kit` | Workers & Pages › the Worker › Settings › Delete |
+| 4 | An R2 bucket for your pictures, with: 4a a free public address (r2.dev), 4b a read-only CORS rule so the game may read it, 4c a rule deleting unfinished uploads after 30 days | Your Cloudflare | `wayward-crowd-pictures` | R2 › the bucket › Settings › Delete |
+| 5 | Your owner password, stored as a secret | Your Worker's settings | `OWNER_KEY` | Goes with the Worker |
+| 6 | An R2 subscription, if your account doesn't have one: card on file, $0 within the free 10 GB | Your Cloudflare billing | R2 | Billing › Subscriptions |
+
+Steps 4a to 4c run in the deploy command, which Cloudflare shows you pre-filled before you press Deploy:
+`wrangler deploy && node scripts/setup-bucket.mjs`. Read [scripts/setup-bucket.mjs](scripts/setup-bucket.mjs): it prints every command before it runs it, and only touches the bucket named in [wrangler.jsonc](wrangler.jsonc).
+
+**It never** sends anything to the Guidepost or anyone else, reads your other repositories, Workers, buckets or domains, installs anything on your PC, or charges anything by itself.
+
+## After deploying
+
+Open your Worker's address (shown at the end, like `https://wayward-crowd-kit.<you>.workers.dev`). Its page checks everything (owner password, storage, public address, CORS) and shows a fix for anything red. Then pick your pack folder and press Publish. Players paste the link it gives into the game's Image packs › Online URL.
+
+## Free limits
+
+R2: 10 GB storage, 1 million writes and 10 million reads a month, downloads free. Workers: 100,000 requests a day. A 30,000-picture pack shrunk to WebP quality 78 is about 1.5 GB. The free r2.dev address is rate-limited by Cloudflare and has no cache; a busy pack can add its own domain later.
+
+## Remove everything
+
+Delete the Worker (step 3), the bucket (step 4), and the GitHub copy (step 1). Players who added your pack lose its pictures; their saves are untouched.
+
+## Hooks
+
+`guidepost.crowd.ownerPage` (GET /), `guidepost.crowd.health` (GET /api/health), `guidepost.crowd.checkKit` (GET /api/check), `guidepost.crowd.packs` (GET /api/packs), `guidepost.crowd.ownerPublish` (POST /api/owner/publish/start, PUT …/file/<name>, POST …/finish). All reach only this kit's own R2 bucket. Made by ExTendZone.

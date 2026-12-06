@@ -1,0 +1,23 @@
+// Runs after `wrangler deploy` (see package.json "deploy"). Every command it runs is printed first.
+// It only touches the bucket named in wrangler.jsonc. If a step fails, the kit's page shows how to do it by hand.
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const cfg = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
+const bucket = (cfg.match(/"bucket_name"\s*:\s*"([^"]+)"/) || [])[1]
+if (!bucket) { console.error('No bucket_name in wrangler.jsonc'); process.exit(1) }
+const results = []
+function step(name, args) {
+  console.log('\n> wrangler ' + args.join(' '))
+  try { const out = execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); console.log(out.trim()); results.push({ name, ok: true }); return out }
+  catch (e) { const msg = String((e.stderr || '') + (e.stdout || '') || e.message).trim(); console.log('FAILED: ' + msg); results.push({ name, ok: false, why: msg.slice(0, 300) }); return '' }
+}
+step('public address', ['r2', 'bucket', 'dev-url', 'enable', bucket, '-y'])
+step('read-only CORS rule', ['r2', 'bucket', 'cors', 'set', bucket, '--file', 'cors.json', '-y'])
+step('delete old uploads after 30 days', ['r2', 'bucket', 'lifecycle', 'add', bucket, 'old-uploads', 'uploads/', '--expire-days', '30', '-y'])
+const got = step('read public address', ['r2', 'bucket', 'dev-url', 'get', bucket])
+const url = (got.match(/https:\/\/[a-z0-9.-]+\.r2\.dev/i) || [])[0] || null
+writeFileSync('kit-info.json', JSON.stringify({ bucket, publicBase: url, setup: results, at: new Date().toISOString() }, null, 2))
+step('save kit info', ['r2', 'object', 'put', bucket + '/kit-info.json', '--file', 'kit-info.json', '--content-type', 'application/json', '--remote'])
+console.log('\nSetup summary:'); for (const r of results) console.log((r.ok ? '  OK   ' : '  FAIL ') + r.name)
+// Never fail the deploy because of a setup step: the Worker is already live and its page explains the by-hand steps.

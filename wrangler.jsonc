@@ -1,0 +1,13 @@
+// Wayward crowd pack kit: everything this kit creates on your Cloudflare account is listed here.
+// Read it before you press Deploy. Nothing else is created.
+{
+  "name": "wayward-crowd-kit",           // your Worker (the kit's small program)
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "r2_buckets": [
+    // your picture storage; the deploy step also turns on its free public address and a read-only CORS rule
+    { "binding": "PICS", "bucket_name": "wayward-crowd-pictures" }
+  ],
+  "vars": { "KIT_VERSION": "0.1.0" },
+  "observability": { "enabled": false }
+}

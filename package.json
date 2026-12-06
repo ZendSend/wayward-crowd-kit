@@ -1,0 +1,18 @@
+{
+  "name": "wayward-crowd-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Host your own Wayward image pack online, on your own free Cloudflare account. Optional crowd features come later.",
+  "scripts": {
+    "deploy": "wrangler deploy && node scripts/setup-bucket.mjs",
+    "test": "node test/kit.test.mjs",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" },
+  "cloudflare": {
+    "bindings": {
+      "OWNER_KEY": { "description": "Make up an owner password (12+ characters). You type it in the game's Publish pack box. It is stored only as a secret in your Worker." },
+      "PICS": { "description": "Your picture storage (R2 bucket). Free up to 10 GB a month." }
+    }
+  }
+}

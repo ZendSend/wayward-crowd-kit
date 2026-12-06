@@ -1,0 +1,278 @@
+// Wayward crowd pack kit, version in wrangler.jsonc (KIT_VERSION).
+// Runs on the pack owner's own Cloudflare account. It hosts their image pack online
+// (packs/<pack>/pack.json plus flat picture files, the layout the game reads) and lets the
+// owner publish new revisions from a browser with their owner password. No Cloudflare keys
+// are ever sent to a browser: the Worker reaches storage through its R2 binding (PICS).
+//
+// Routes (every one is a hook, see HOOKS.md in this repo):
+//   GET  /                                 owner page (status, check, publish)      guidepost.crowd.ownerPage
+//   GET  /api/health                       kit name, version, what is set up        guidepost.crowd.health
+//   GET  /api/check                        full check incl. public address + CORS   guidepost.crowd.checkKit
+//   GET  /api/packs                        packs published by this kit              guidepost.crowd.packs
+//   POST /api/owner/publish/start          owner: list files, get the ones needed   guidepost.crowd.ownerPublish
+//   PUT  /api/owner/publish/<id>/file/<n>  owner: send one picture
+//   POST /api/owner/publish/<id>/finish    owner: write pack.json, raise revision
+
+const PIC_MAX = 1900000
+const NAME_RE = /^[A-Za-z0-9._-]{1,200}$/
+const PACK_RE = /^[A-Za-z0-9._-]{1,100}$/
+const EXT_RE = /\.(webp|png|jpe?g)$/i
+const TYPES = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+
+const json = (data, status = 200, extra = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(), ...extra } })
+const fail = (status, error) => json({ error }, status)
+function cors() {
+  return {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Sha256',
+    'Access-Control-Max-Age': '86400',
+  }
+}
+
+async function sha256Hex(buf) {
+  const d = await crypto.subtle.digest('SHA-256', buf)
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+function sameText(a, b) {
+  // compares without stopping at the first difference
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b)
+  let diff = x.length ^ y.length
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0)
+  return diff === 0
+}
+function picType(bytes) {
+  const b = bytes
+  if (b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp'
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png'
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  return null
+}
+const extOf = n => (n.match(EXT_RE) || [, ''])[1].toLowerCase()
+const storedName = (name, sha) => name.replace(EXT_RE, '') + '-' + sha.slice(0, 10) + '.' + extOf(name).replace('jpeg', 'jpg')
+const randomId = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
+
+async function readJson(env, key) {
+  const o = await env.PICS.get(key)
+  if (!o) return null
+  try { return JSON.parse(await o.text()) } catch { return null }
+}
+const putJson = (env, key, data, cache = 'no-cache') =>
+  env.PICS.put(key, JSON.stringify(data, null, 1), { httpMetadata: { contentType: 'application/json; charset=utf-8', cacheControl: cache } })
+
+function ownerOk(req, env) {
+  if (!env.OWNER_KEY || String(env.OWNER_KEY).length < 8) return 'no-key'
+  const h = req.headers.get('Authorization') || ''
+  const given = h.startsWith('Bearer ') ? h.slice(7) : ''
+  return given && sameText(given, String(env.OWNER_KEY)) ? 'ok' : 'wrong'
+}
+
+async function kitInfo(env) { return (await readJson(env, 'kit-info.json')) || {} }
+
+async function health(env) {
+  const info = await kitInfo(env)
+  return {
+    kit: 'wayward-crowd-kit',
+    version: env.KIT_VERSION || '?',
+    ownerKeySet: !!(env.OWNER_KEY && String(env.OWNER_KEY).length >= 8),
+    storage: !!env.PICS,
+    publicBase: info.publicBase || null,
+    setup: info.setup || null,
+  }
+}
+
+async function check(env) {
+  const h = await health(env)
+  const lines = []
+  lines.push({ id: 'owner-key', ok: h.ownerKeySet, text: h.ownerKeySet ? 'Owner password is set.' : 'No owner password yet.', fix: 'Cloudflare › Workers › this Worker › Settings › Variables and secrets › Add › Secret, name OWNER_KEY.' })
+  let canWrite = false
+  try {
+    await env.PICS.put('kit-check.txt', 'wayward crowd kit check ' + new Date().toISOString(), { httpMetadata: { contentType: 'text/plain', cacheControl: 'no-cache' } })
+    const back = await env.PICS.get('kit-check.txt')
+    canWrite = !!back
+  } catch (e) { /* reported below */ }
+  lines.push({ id: 'storage', ok: canWrite, text: canWrite ? 'Picture storage works (wrote and read a test file).' : 'The Worker cannot write to its picture storage.', fix: 'Cloudflare › Workers › this Worker › Settings › Bindings: add the R2 bucket as PICS.' })
+  const base = h.publicBase
+  lines.push({ id: 'public', ok: !!base, text: base ? 'Public address: ' + base : 'No public address found.', fix: 'Cloudflare › R2 › your bucket › Settings › Public Development URL › Allow, then paste the address on this page.' })
+  let corsOk = false, publicOk = false
+  if (base) {
+    try {
+      const r = await fetch(base + '/kit-check.txt', { headers: { Origin: 'https://example.org' }, cf: { cacheTtl: 0 } })
+      publicOk = r.ok
+      corsOk = (r.headers.get('Access-Control-Allow-Origin') || '') === '*' || (r.headers.get('Access-Control-Allow-Origin') || '') === 'https://example.org'
+    } catch (e) { /* reported below */ }
+    lines.push({ id: 'public-read', ok: publicOk, text: publicOk ? 'The test file loads from the public address.' : 'The test file does not load from the public address.', fix: 'Make sure the Public Development URL is allowed on the bucket.' })
+    lines.push({ id: 'cors', ok: corsOk, text: corsOk ? 'The game is allowed to read it (CORS rule found).' : 'The game is not allowed to read it yet (no CORS header).', fix: 'Cloudflare › R2 › your bucket › Settings › CORS Policy › Add, paste: [{"AllowedOrigins":["*"],"AllowedMethods":["GET","HEAD"]}]' })
+  }
+  return { ...h, ok: lines.every(l => l.ok), lines }
+}
+
+async function publishStart(req, env) {
+  let b; try { b = await req.json() } catch { return fail(400, 'That was not readable JSON.') }
+  const pack = String(b.pack || '')
+  if (!PACK_RE.test(pack)) return fail(400, 'The pack folder name can only use letters, numbers, dot, dash and underscore.')
+  const files = Array.isArray(b.files) ? b.files : []
+  if (!files.length) return fail(400, 'No pictures were listed.')
+  if (files.length > 60000) return fail(413, 'Too many pictures in one pack (60,000 at most).')
+  for (const f of files) {
+    if (!NAME_RE.test(f.name || '') || !EXT_RE.test(f.name)) return fail(400, 'Bad picture name: ' + String(f.name).slice(0, 80))
+    if (!/^[0-9a-f]{64}$/.test(f.sha256 || '')) return fail(400, 'Missing SHA-256 for ' + f.name)
+    if (!(f.bytes > 0 && f.bytes <= PIC_MAX)) return fail(413, f.name + ' is too big (1.9 MB at most).')
+  }
+  const have = (await readJson(env, 'packs/' + pack + '/.files.json')) || {} // sha -> stored name
+  const need = files.filter(f => !have[f.sha256]).map(f => f.name)
+  const id = randomId()
+  await putJson(env, 'uploads/' + id + '.json', { pack, files, at: Date.now() })
+  return json({ uploadId: id, need, have: files.length - need.length })
+}
+
+async function publishFile(req, env, id, name) {
+  const s = await readJson(env, 'uploads/' + id + '.json')
+  if (!s) return fail(404, 'This upload has expired. Start again.')
+  const f = s.files.find(x => x.name === name)
+  if (!f) return fail(400, name + ' was not in the list sent at the start.')
+  const buf = await req.arrayBuffer()
+  if (buf.byteLength > PIC_MAX) return fail(413, name + ' is too big (1.9 MB at most).')
+  const type = picType(new Uint8Array(buf))
+  if (!type) return fail(400, name + ' is not a WebP, PNG or JPEG picture.')
+  const sha = await sha256Hex(buf)
+  if (sha !== f.sha256) return fail(400, name + ' changed while it was being sent. Start again.')
+  const key = storedName(name, sha)
+  await env.PICS.put('packs/' + s.pack + '/' + key, buf, { httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } })
+  return json({ ok: true, stored: key })
+}
+
+async function publishFinish(req, env, id) {
+  const s = await readJson(env, 'uploads/' + id + '.json')
+  if (!s) return fail(404, 'This upload has expired. Start again.')
+  let b; try { b = await req.json() } catch { return fail(400, 'That was not readable JSON.') }
+  const pj = b.packJson
+  if (!pj || typeof pj !== 'object' || !pj.entries || typeof pj.entries !== 'object') return fail(400, 'pack.json has no entries.')
+  const dir = 'packs/' + s.pack + '/'
+  const have = (await readJson(env, dir + '.files.json')) || {}
+  const byName = new Map(s.files.map(f => [f.name, f]))
+  const entries = {}, missing = []
+  let changed = 0
+  for (const [key, local] of Object.entries(pj.entries)) {
+    const f = byName.get(local)
+    if (!f) { missing.push(local); continue }
+    const stored = have[f.sha256] || storedName(f.name, f.sha256)
+    if (!have[f.sha256]) {
+      const head = await env.PICS.head(dir + stored)
+      if (!head) { missing.push(local); continue }
+      have[f.sha256] = stored
+      changed++
+    }
+    entries[key] = stored
+  }
+  if (missing.length) return fail(400, missing.length + ' pictures named in pack.json were not sent, for example ' + missing.slice(0, 3).join(', '))
+  const old = await readJson(env, dir + 'pack.json')
+  const revision = ((old && old.revision) || 0) + 1
+  const credits = Array.isArray(b.credits) ? b.credits.filter(c => c && typeof c.name === 'string').map(c => ({ name: c.name.slice(0, 60), pictures: Array.isArray(c.pictures) ? c.pictures.filter(k => k in entries) : [] })) : (old && old.credits) || []
+  const out = { ...pj, entries, entryCount: Object.keys(entries).length, revision, credits, publishedAt: new Date().toISOString(), publishedWith: 'wayward-crowd-kit ' + (env.KIT_VERSION || '') }
+  await putJson(env, dir + 'pack.json', out)
+  await putJson(env, dir + '.files.json', have)
+  const index = (await readJson(env, 'packs/index.json')) || { packs: {} }
+  index.packs[s.pack] = { name: pj.name || s.pack, revision, pictures: out.entryCount, at: out.publishedAt }
+  await putJson(env, 'packs/index.json', index)
+  await env.PICS.delete('uploads/' + id + '.json')
+  const info = await kitInfo(env)
+  return json({ ok: true, revision, pictures: out.entryCount, newPictures: changed, url: info.publicBase ? info.publicBase + '/' + dir + 'pack.json' : null })
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url)
+    const p = url.pathname
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() })
+    try {
+      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return new Response(OWNER_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+      if (req.method === 'GET' && p === '/api/health') return json(await health(env))
+      if (req.method === 'GET' && p === '/api/check') return json(await check(env))
+      if (req.method === 'GET' && p === '/api/packs') return json((await readJson(env, 'packs/index.json')) || { packs: {} })
+      if (p.startsWith('/api/owner/')) {
+        const a = ownerOk(req, env)
+        if (a === 'no-key') return fail(401, 'This kit has no owner password yet. Set OWNER_KEY in the Worker settings.')
+        if (a !== 'ok') return fail(401, 'Wrong owner password.')
+        if (req.method === 'POST' && p === '/api/owner/publish/start') return publishStart(req, env)
+        let m = p.match(/^\/api\/owner\/publish\/([0-9a-f]{24})\/file\/([^/]+)$/)
+        if (req.method === 'PUT' && m) return publishFile(req, env, m[1], decodeURIComponent(m[2]))
+        m = p.match(/^\/api\/owner\/publish\/([0-9a-f]{24})\/finish$/)
+        if (req.method === 'POST' && m) return publishFinish(req, env, m[1])
+        if (req.method === 'POST' && p === '/api/owner/public-base') {
+          // lets the owner paste their public address when the deploy step could not read it
+          const b = await req.json().catch(() => ({}))
+          const u = String(b.publicBase || '').replace(/\/+$/, '')
+          if (!/^https:\/\/[a-z0-9.-]+$/i.test(u)) return fail(400, 'Paste the address that starts with https:// (no folder after it).')
+          const info = await kitInfo(env); info.publicBase = u
+          await putJson(env, 'kit-info.json', info)
+          return json({ ok: true, publicBase: u })
+        }
+      }
+      return fail(404, 'Nothing here.')
+    } catch (e) {
+      return fail(500, 'Something went wrong in the kit: ' + String(e && e.message || e).slice(0, 200))
+    }
+  },
+}
+
+const OWNER_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wayward crowd pack kit</title>
+<style>
+:root{--bg:#17151a;--panel:#211e25;--panel2:#2a2630;--line:#3a3541;--text:#ebe7ef;--dim:#a39cab;--accent:#e0a458;--ok:#7fd1a8;--bad:#e06b6b}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
+main{max-width:900px;margin:0 auto;padding:18px 20px}h1{font-size:21px;margin:0 0 2px}h1 span{color:var(--accent)}
+.box{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 15px;margin:12px 0}.box h2{font-size:16px;margin:0 0 6px}
+.dim{color:var(--dim)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+button,label.btn{background:var(--accent);color:#17151a;border:0;border-radius:8px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}
+button.sub{background:var(--panel2);color:var(--text);border:1px solid var(--line);font-weight:400}
+input[type=password],input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 9px;font:inherit;width:100%;box-sizing:border-box}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.line{padding:4px 0;border-bottom:1px solid var(--line)}.line small{display:block;color:var(--dim)}
+.meter{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:8px 0}.meter i{display:block;height:100%;width:0;background:var(--accent)}
+code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius:5px}
+</style>
+<main>
+<h1>Wayward <span>crowd pack kit</span></h1>
+<div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
+<div class="box"><h2>1. Check my kit</h2><div id="check" class="dim">Checking…</div>
+<div class="row" id="baseRow" hidden><input type="text" id="base" placeholder="https://pub-….r2.dev"><button class="sub" id="saveBase">Save public address</button></div></div>
+<div class="box"><h2>2. Publish a pack</h2>
+<div class="dim">Pick the pack's folder (the one with pack.json in it). Pictures are shrunk in this browser first if you choose, and only new or changed ones are sent.</div>
+<div class="row"><input type="password" id="pw" placeholder="Owner password" autocomplete="current-password"></div>
+<div class="row"><b>Shrink:</b><label><input type="radio" name="q" value="0.78" checked> WebP quality 78 (suggested)</label><label><input type="radio" name="q" value="0.70"> 70</label><label><input type="radio" name="q" value="0"> Keep as is</label></div>
+<div class="row"><label class="btn">Pick pack folder<input type="file" id="dir" webkitdirectory hidden></label><span id="picked" class="dim"></span></div>
+<div class="row"><button id="go" disabled>Publish</button></div>
+<div class="meter"><i id="bar"></i></div><div id="msg" class="dim"></div></div>
+<div class="box"><h2>Published packs</h2><div id="packs" class="dim">…</div></div>
+<div class="dim" style="font-size:13px">Everything this kit does is in its public code. It never sends anything anywhere except your own Cloudflare account.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let files=null,packJson=null,packDir=''
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+async function runCheck(){const r=await (await fetch('/api/check')).json();$('ver').textContent=r.version
+ $('check').innerHTML=r.lines.map(l=>'<div class="line"><span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>'+(l.ok?'':'<small>Fix: '+esc(l.fix)+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
+ $('baseRow').hidden=!!r.publicBase}
+async function loadPacks(){const r=await (await fetch('/api/packs')).json();const c=await (await fetch('/api/health')).json();const k=Object.entries(r.packs||{})
+ $('packs').innerHTML=k.length?k.map(([id,p])=>'<div class="line"><b>'+esc(p.name)+'</b> · revision '+p.revision+' · '+p.pictures+' pictures<small>'+(c.publicBase?'Players paste: <code>'+esc(c.publicBase+'/packs/'+id+'/pack.json')+'</code>':'')+'</small></div>').join(''):'None yet.'}
+$('saveBase').onclick=async()=>{const r=await fetch('/api/owner/public-base',{method:'POST',headers:{'Authorization':'Bearer '+$('pw').value,'Content-Type':'application/json'},body:JSON.stringify({publicBase:$('base').value})});const j=await r.json();$('msg').textContent=j.error||'Saved.';runCheck()}
+$('dir').onchange=async e=>{files=[...e.target.files];const pj=files.find(f=>/(^|\\/)pack\\.json$/i.test(f.webkitRelativePath||f.name));if(!pj){$('picked').textContent='No pack.json in that folder.';return}
+ packDir=(pj.webkitRelativePath||'').split('/').slice(-2,-1)[0]||'pack';packJson=JSON.parse((await pj.text()).replace(/^\\uFEFF/,''))
+ $('picked').textContent=(packJson.name||packDir)+': '+Object.keys(packJson.entries||{}).length+' pictures';$('go').disabled=false}
+async function sha(buf){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function shrink(file,q){if(!q)return file;const bmp=await createImageBitmap(file);const c=new OffscreenCanvas(bmp.width,bmp.height);c.getContext('2d').drawImage(bmp,0,0);const b=await c.convertToBlob({type:'image/webp',quality:q});return b.size<file.size?b:file}
+$('go').onclick=async()=>{$('go').disabled=true;const q=+document.querySelector('input[name=q]:checked').value;const auth={'Authorization':'Bearer '+$('pw').value}
+ try{const byName=new Map(files.map(f=>[f.name,f]));const names=[...new Set(Object.values(packJson.entries))];const list=[],blobs=new Map(),rename={}
+  for(let i=0;i<names.length;i++){const f=byName.get(names[i]);if(!f)throw new Error('pack.json names '+names[i]+' but that file is not in the folder.')
+   const b=await shrink(f,q);const nm=b===f?f.name:f.name.replace(/\\.(png|jpe?g|webp)$/i,'')+'.webp';rename[names[i]]=nm;const buf=await b.arrayBuffer();blobs.set(nm,buf);list.push({name:nm,sha256:await sha(buf),bytes:buf.byteLength})
+   if(i%25===0){$('msg').textContent='Preparing '+(i+1)+' of '+names.length+'…';$('bar').style.width=(i/names.length*30)+'%'}}
+  let r=await fetch('/api/owner/publish/start',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({pack:packJson.folder||packDir,files:list})});let j=await r.json();if(!r.ok)throw new Error(j.error)
+  const need=j.need;let done=0;$('msg').textContent=j.have+' already online, '+need.length+' to send…'
+  const work=need.slice();async function worker(){while(work.length){const nm=work.shift();const it=list.find(x=>x.name===nm);const rr=await fetch('/api/owner/publish/'+j.uploadId+'/file/'+encodeURIComponent(nm),{method:'PUT',headers:{...auth,'X-Sha256':it.sha256},body:blobs.get(nm)});if(!rr.ok)throw new Error((await rr.json()).error);done++;$('bar').style.width=(30+done/need.length*65)+'%';$('msg').textContent='Sending '+done+' of '+need.length+'…'}}
+  await Promise.all([worker(),worker(),worker(),worker()])
+  const entries={};for(const[k,v]of Object.entries(packJson.entries))entries[k]=rename[v]
+  r=await fetch('/api/owner/publish/'+j.uploadId+'/finish',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({packJson:{...packJson,entries}})});j=await r.json();if(!r.ok)throw new Error(j.error)
+  $('bar').style.width='100%';$('msg').innerHTML='<span class="ok">✓ Revision '+j.revision+' is online ('+j.pictures+' pictures, '+j.newPictures+' new).</span>'+(j.url?' Players paste this into Image packs › Online URL:<br><code>'+esc(j.url)+'</code>':'');loadPacks()
+ }catch(e){$('msg').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}finally{$('go').disabled=false}}
+runCheck();loadPacks()
+</script>`
