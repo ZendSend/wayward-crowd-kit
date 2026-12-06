@@ -294,7 +294,7 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <h1>Wayward <span>crowd pack kit</span></h1>
 <div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
 <div class="box" id="claimBox" hidden><h2>First: make your owner key</h2>
-<div class="dim">Your kit needs a key so only you can publish. Press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager). Do this right after setting up, because the first person to press it gets the key.</div>
+<div class="dim">Your kit needs a key so only you can publish. Press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager). Do it the first time you open your kit.</div>
 <div class="row"><button id="claim">Make my owner key</button></div>
 <div class="row" id="keyRow" hidden><input type="text" id="newKey" readonly><button class="sub" id="copyKey">Copy</button></div>
 <div id="claimMsg" class="dim"></div></div>
