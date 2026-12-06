@@ -52,7 +52,6 @@ Where the instructions are (GitGud is the main copy):
 
 | Repo | Instructions |
 |---|---|
-| Guidepost site and mods (private) | https://gitgud.io/ExTendZone/wayward-guidepost/-/blob/main/AGENTS.md |
 | Wayward PC Helper downloads | https://gitgud.io/ExTendZone/wayward-helper/-/blob/main/AGENTS.md |
 | Crowd pack kit | https://gitgud.io/ExTendZone/wayward-crowd-kit/-/blob/main/AGENTS.md |
 
