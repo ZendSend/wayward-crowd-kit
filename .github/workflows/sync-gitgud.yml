@@ -5,6 +5,7 @@
 #   GITGUD_TOKEN  : GitGud personal token, scopes api + write_repository (needed)
 #   GH_SYNC_TOKEN : GitHub fine-grained token, this repo, Contents + Workflows read/write (optional:
 #                   without it, changes pulled from GitGud don't start deploys and can't change workflow files)
+# 14 days before either token expires, the sync opens a GitHub issue so you get an email.
 # Another GitGud path? Add a variable GITGUD_PROJECT like you/your-project.
 name: Sync with GitGud
 on:
@@ -17,6 +18,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  issues: write
 concurrency: { group: sync-gitgud, cancel-in-progress: false }
 jobs:
   sync:
@@ -38,4 +40,6 @@ jobs:
           fetch-depth: 0
       - name: Sync
         if: env.TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash .github/sync-gitgud.sh

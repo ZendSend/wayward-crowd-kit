@@ -16,6 +16,36 @@ if [ -n "${GH_SYNC_TOKEN:-}" ] && [ "$gh" = origin ]; then
   gh="https://x-access-token:${GH_SYNC_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 fi
 
+# Token expiry check: opens one GitHub issue (repo owners get an email) 14 days before a token runs out.
+warn_issue() {  # $1 title, $2 body
+  echo "::warning::$1"
+  [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] || return 0
+  if gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[].title' 2>/dev/null | grep -qxF "$1"; then return 0; fi
+  gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$1" -f body="$2" >/dev/null || echo "::warning::Couldn't open an issue (are Issues turned on?)."
+}
+days_left() { echo $(( ( $(date -ud "$1" +%s) - $(date -u +%s) ) / 86400 )); }
+fix="Make a new token and replace the secret in GitHub › Settings › Secrets and variables › Actions (SETUP.md 6b/6c in wayward-guidepost). Close this issue afterwards."
+if [ -z "${GG_URL:-}" ]; then
+  code=$(curl -s -o /tmp/pat.json -w '%{http_code}' -H "PRIVATE-TOKEN: $TOKEN" https://gitgud.io/api/v4/personal_access_tokens/self || echo 000)
+  if [ "$code" = 401 ]; then
+    warn_issue "Sync: the GitGud token (GITGUD_TOKEN) has expired or was revoked" "GitGud and GitHub are no longer syncing. On gitgud.io: avatar › Preferences › Access tokens, scopes api + write_repository. $fix"
+    exit 1
+  elif [ "$code" = 200 ]; then
+    exp=$(jq -r '.expires_at // empty' /tmp/pat.json)
+    if [ -n "$exp" ] && [ "$(days_left "$exp")" -le 14 ]; then
+      warn_issue "Sync: the GitGud token (GITGUD_TOKEN) expires on $exp" "After that date GitGud and GitHub stop syncing and releases stop. On gitgud.io: avatar › Preferences › Access tokens, scopes api + write_repository. $fix"
+    fi
+  else
+    echo "::warning::Couldn't check the GitGud token's expiry (HTTP $code)."
+  fi
+  if [ -n "${GH_SYNC_TOKEN:-}" ]; then
+    exp=$(curl -sI -H "Authorization: Bearer $GH_SYNC_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY" | tr -d '\r' | sed -n 's/^github-authentication-token-expiration: *//Ip' | cut -c1-10)
+    if [ -n "$exp" ] && [ "$(days_left "$exp")" -le 14 ]; then
+      warn_issue "Sync: the GitHub token (GH_SYNC_TOKEN) expires on $exp" "After that date changes from GitGud no longer start deploys. Make a new fine-grained token (this repo, Contents + Workflows read/write). $fix"
+    fi
+  fi
+fi
+
 if [ "${EVENT_NAME:-}" = delete ] && [ "${REF_TYPE:-}" = branch ] && [ -n "${DELETED_REF:-}" ]; then
   echo "Branch $DELETED_REF was deleted on GitHub; deleting it on GitGud."
   git push "$gg" ":refs/heads/$DELETED_REF" || echo "::warning::Couldn't delete $DELETED_REF on GitGud (protected, or already gone)."
