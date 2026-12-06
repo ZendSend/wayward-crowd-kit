@@ -82,19 +82,26 @@ async function health(env) {
   }
 }
 
-async function check(env) {
+async function check(env, host) {
   const h = await health(env)
   const lines = []
-  lines.push({ id: 'owner-key', ok: h.ownerKeySet, text: h.ownerKeySet ? 'Owner password is set.' : 'No owner password yet.', fix: 'Cloudflare › Workers › this Worker › Settings › Variables and secrets › Add › Secret, name OWNER_KEY.' })
+  // Direct links into the owner's own Cloudflare dashboard (":account" makes Cloudflare pick their account).
+  const worker = String(host || '').split('.')[0] || 'wayward-crowd-kit'
+  const dash = 'https://dash.cloudflare.com/?to=/:account/'
+  const links = {
+    settings: dash + 'workers/services/view/' + worker + '/production/settings',
+    r2: dash + 'r2/overview',
+  }
+  lines.push({ id: 'owner-key', ok: h.ownerKeySet, text: h.ownerKeySet ? 'Owner password is set.' : 'No owner password yet.', fix: 'Open Settings (link). In "Runtime variables and secrets" press + Add variable, set Type to Secret, name it OWNER_KEY, type a password of 12+ characters, press Deploy. Then press Check my kit again.', link: links.settings, linkText: 'Open this Worker\'s Settings' })
   let canWrite = false
   try {
     await env.PICS.put('kit-check.txt', 'wayward crowd kit check ' + new Date().toISOString(), { httpMetadata: { contentType: 'text/plain', cacheControl: 'no-cache' } })
     const back = await env.PICS.get('kit-check.txt')
     canWrite = !!back
   } catch (e) { /* reported below */ }
-  lines.push({ id: 'storage', ok: canWrite, text: canWrite ? 'Picture storage works (wrote and read a test file).' : 'The Worker cannot write to its picture storage.', fix: 'Cloudflare › Workers › this Worker › Settings › Bindings: add the R2 bucket as PICS.' })
+  lines.push({ id: 'storage', ok: canWrite, text: canWrite ? 'Picture storage works (wrote and read a test file).' : 'The Worker cannot write to its picture storage.', fix: 'R2 may not be turned on yet. Open R2 (link), press Add R2 subscription (free up to 10 GB), then in this Worker\'s Deployments press Retry build.', link: links.r2, linkText: 'Open R2' })
   const base = h.publicBase
-  lines.push({ id: 'public', ok: !!base, text: base ? 'Public address: ' + base : 'No public address found.', fix: 'Cloudflare › R2 › your bucket › Settings › Public Development URL › Allow, then paste the address on this page.' })
+  lines.push({ id: 'public', ok: !!base, text: base ? 'Public address: ' + base : 'No public address found.', fix: 'Open R2 (link), pick your bucket, Settings › Public Development URL › Allow. Copy the address it shows and paste it in the box below.', link: links.r2, linkText: 'Open R2' })
   let corsOk = false, publicOk = false
   if (base) {
     try {
@@ -102,8 +109,8 @@ async function check(env) {
       publicOk = r.ok
       corsOk = (r.headers.get('Access-Control-Allow-Origin') || '') === '*' || (r.headers.get('Access-Control-Allow-Origin') || '') === 'https://example.org'
     } catch (e) { /* reported below */ }
-    lines.push({ id: 'public-read', ok: publicOk, text: publicOk ? 'The test file loads from the public address.' : 'The test file does not load from the public address.', fix: 'Make sure the Public Development URL is allowed on the bucket.' })
-    lines.push({ id: 'cors', ok: corsOk, text: corsOk ? 'The game is allowed to read it (CORS rule found).' : 'The game is not allowed to read it yet (no CORS header).', fix: 'Cloudflare › R2 › your bucket › Settings › CORS Policy › Add, paste: [{"AllowedOrigins":["*"],"AllowedMethods":["GET","HEAD"]}]' })
+    lines.push({ id: 'public-read', ok: publicOk, text: publicOk ? 'The test file loads from the public address.' : 'The test file does not load from the public address.', fix: 'Open R2 (link), pick your bucket, Settings › Public Development URL: it must say Allowed.', link: links.r2, linkText: 'Open R2' })
+    lines.push({ id: 'cors', ok: corsOk, text: corsOk ? 'The game is allowed to read it (CORS rule found).' : 'The game is not allowed to read it yet (no CORS header).', fix: 'Open R2 (link), pick your bucket, Settings › CORS Policy › Add, paste: [{"AllowedOrigins":["*"],"AllowedMethods":["GET","HEAD"]}] and save.', link: links.r2, linkText: 'Open R2' })
   }
   return { ...h, ok: lines.every(l => l.ok), lines }
 }
@@ -189,7 +196,7 @@ export default {
     try {
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return new Response(OWNER_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       if (req.method === 'GET' && p === '/api/health') return json(await health(env))
-      if (req.method === 'GET' && p === '/api/check') return json(await check(env))
+      if (req.method === 'GET' && p === '/api/check') return json(await check(env, url.hostname))
       if (req.method === 'GET' && p === '/api/packs') return json((await readJson(env, 'packs/index.json')) || { packs: {} })
       if (p.startsWith('/api/owner/')) {
         const a = ownerOk(req, env)
@@ -251,7 +258,7 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 const $=id=>document.getElementById(id);let files=null,packJson=null,packDir=''
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 async function runCheck(){const r=await (await fetch('/api/check')).json();$('ver').textContent=r.version
- $('check').innerHTML=r.lines.map(l=>'<div class="line"><span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>'+(l.ok?'':'<small>Fix: '+esc(l.fix)+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
+ $('check').innerHTML=r.lines.map(l=>'<div class="line"><span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>'+(l.ok?'':'<small>Fix: '+esc(l.fix)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText||'Open')+' ↗</a>':'')+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
  $('baseRow').hidden=!!r.publicBase}
 async function loadPacks(){const r=await (await fetch('/api/packs')).json();const c=await (await fetch('/api/health')).json();const k=Object.entries(r.packs||{})
  $('packs').innerHTML=k.length?k.map(([id,p])=>'<div class="line"><b>'+esc(p.name)+'</b> · revision '+p.revision+' · '+p.pictures+' pictures<small>'+(c.publicBase?'Players paste: <code>'+esc(c.publicBase+'/packs/'+id+'/pack.json')+'</code>':'')+'</small></div>').join(''):'None yet.'}

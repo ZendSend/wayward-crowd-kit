@@ -27,6 +27,7 @@ function step(name, args) {
 step('public address', ['r2', 'bucket', 'dev-url', 'enable', bucket, '-y'])
 step('read-only CORS rule', ['r2', 'bucket', 'cors', 'set', bucket, '--file', 'cors.json', '-y'])
 step('delete old uploads after 30 days', ['r2', 'bucket', 'lifecycle', 'add', bucket, 'old-uploads', 'uploads/', '--expire-days', '30', '-y'])
+{ const last = results[results.length - 1]; if (!last.ok && /Rule IDs must be unique|already exists/i.test(last.why || '')) { last.ok = true; last.name += ' (already there)'; delete last.why } }
 const got = step('read public address', ['r2', 'bucket', 'dev-url', 'get', bucket])
 const url = (got.match(/https:\/\/[a-z0-9.-]+\.r2\.dev/i) || [])[0] || null
 writeFileSync('kit-info.json', JSON.stringify({ bucket, publicBase: url, setup: results, at: new Date().toISOString() }, null, 2))
