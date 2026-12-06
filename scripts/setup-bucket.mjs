@@ -7,10 +7,19 @@ const cfg = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
 const bucket = (cfg.match(/"bucket_name"\s*:\s*"([^"]+)"/) || [])[1]
 if (!bucket) { console.error('No bucket_name in wrangler.jsonc'); process.exit(1) }
 const results = []
+const phase = process.argv[2] || 'after'
 function step(name, args) {
   console.log('\n> wrangler ' + args.join(' '))
   try { const out = execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); console.log(out.trim()); results.push({ name, ok: true }); return out }
   catch (e) { const msg = String((e.stderr || '') + (e.stdout || '') || e.message).trim(); console.log('FAILED: ' + msg); results.push({ name, ok: false, why: msg.slice(0, 300) }); return '' }
+}
+if (phase === 'before') {
+  // Runs before `wrangler deploy`: make sure the picture storage exists (needs R2 turned on in the account).
+  const out = step('create picture storage if missing', ['r2', 'bucket', 'create', bucket])
+  const last = results[results.length - 1]
+  if (!last.ok && /already exists|already own/i.test(last.why || '')) { last.ok = true; last.name += ' (already there)' }
+  else if (!last.ok) { console.error('\nCould not create the picture storage. If R2 is not turned on yet: Cloudflare > R2 > Add R2 subscription ($0 within the free 10 GB), then retry the build.'); process.exit(1) }
+  process.exit(0)
 }
 step('public address', ['r2', 'bucket', 'dev-url', 'enable', bucket, '-y'])
 step('read-only CORS rule', ['r2', 'bucket', 'cors', 'set', bucket, '--file', 'cors.json', '-y'])
