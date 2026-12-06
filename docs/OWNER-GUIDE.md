@@ -2,7 +2,7 @@
 
 For pack makers who want players to add their pack with one link. Everything runs on **your own** free Cloudflare account, in your web browser. You install nothing and need no GitHub.
 
-Tested for real on 6 December 2026. The screenshots are from that test; your names will differ.
+Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples use Boa Hancock's pack; use your own names.
 
 **You need:** an email address, a card on file at Cloudflare (R2 asks for one, but it's **$0** up to 10 GB a month), and your pack folder with its `pack.json`.
 
@@ -40,13 +40,13 @@ Already have a Cloudflare account? Just log in and go to step 2.
 
 ## 3. Make a bucket
 
-[Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new). Type a name, for example `julia-pictures` (lowercase, dashes ok). Leave everything else as it is and press **Create bucket**.
+[Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new). Type a name, for example `hancock-pictures` (lowercase, dashes ok). Leave everything else as it is and press **Create bucket**.
 
 ![Bucket name typed, Create bucket](img/n2-create-bucket.jpg)
 
 ## 4. Make a Worker
 
-[Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) › **Start with Hello World!**. Change the name to something like `julia-kit`, then press **Deploy**. Your kit's address will be `https://julia-kit.<your-name>.workers.dev`.
+[Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) › **Start with Hello World!**. Change the name to something like `hancock-kit`, then press **Deploy**. Your kit's address will be `https://hancock-kit.<your-name>.workers.dev`.
 
 ![Worker name typed, Deploy](img/n3-hello-world.jpg)
 
@@ -63,7 +63,11 @@ Already have a Cloudflare account? Just log in and go to step 2.
 
 On your Worker: **Settings** › **Bindings** › **+ Add binding** › **R2 bucket** › **Add Binding**. Variable name: `PICS` (capitals, exactly). R2 bucket: pick yours. Press **Deploy**.
 
-![Variable name PICS, bucket picked, Deploy](img/n5-link-storage.jpg)
+![Add binding › R2 bucket › Add Binding](img/n5a-pick-r2-bucket.jpg)
+
+When it's done, Bindings shows **R2 bucket · PICS · your bucket**:
+
+![Bindings: R2 bucket, PICS, your bucket](img/n5-link-storage.jpg)
 
 ## 7. Open your kit and make your owner key
 
@@ -77,7 +81,7 @@ After that, **Check my kit** should be all green: owner key set, storage works, 
 
 On the same page: the owner key is already filled in. Leave Shrink on **WebP 78**, press **Pick pack folder** (the folder with `pack.json` in it), then **Publish**. It checks your pack.json against the game's rules first, shrinks the pictures in your browser, sends only new or changed ones, and shows the link players paste, like:
 
-`https://julia-kit.<your-name>.workers.dev/packs/custom_julia/pack.json`
+`https://hancock-kit.<your-name>.workers.dev/packs/custom_hancock/pack.json`
 
 ![Published, with the link players paste](img/4-published.jpg)
 
