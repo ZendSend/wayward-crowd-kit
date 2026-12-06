@@ -1,4 +1,5 @@
-// Wayward crowd pack kit, version in wrangler.jsonc (KIT_VERSION).
+// Wayward crowd pack kit 0.2.0. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
+const VERSION = '0.2.0'
 // Runs on the pack owner's own Cloudflare account. It hosts their image pack online
 // (packs/<pack>/pack.json plus flat picture files, the layout the game reads) and lets the
 // owner publish new revisions from a browser with their owner password. No Cloudflare keys
@@ -68,22 +69,24 @@ function ownerOk(req, env) {
   return given && sameText(given, String(env.OWNER_KEY)) ? 'ok' : 'wrong'
 }
 
-async function kitInfo(env) { return (await readJson(env, 'kit-info.json')) || {} }
+async function kitInfo(env) { return env.PICS ? ((await readJson(env, 'kit-info.json')) || {}) : {} }
 
-async function health(env) {
+async function health(env, origin) {
   const info = await kitInfo(env)
   return {
     kit: 'wayward-crowd-kit',
-    version: env.KIT_VERSION || '?',
+    version: VERSION,
     ownerKeySet: !!(env.OWNER_KEY && String(env.OWNER_KEY).length >= 8),
     storage: !!env.PICS,
     publicBase: info.publicBase || null,
+    // Where players load packs from: the bucket's own public address if set, else this Worker itself.
+    packBase: info.publicBase || origin || null,
     setup: info.setup || null,
   }
 }
 
-async function check(env, host) {
-  const h = await health(env)
+async function check(env, host, origin) {
+  const h = await health(env, origin)
   const lines = []
   // Direct links into the owner's own Cloudflare dashboard (":account" makes Cloudflare pick their account).
   const worker = String(host || '').split('.')[0] || 'wayward-crowd-kit'
@@ -99,11 +102,14 @@ async function check(env, host) {
     const back = await env.PICS.get('kit-check.txt')
     canWrite = !!back
   } catch (e) { /* reported below */ }
-  lines.push({ id: 'storage', ok: canWrite, text: canWrite ? 'Picture storage works (wrote and read a test file).' : 'The Worker cannot write to its picture storage.', fix: 'R2 may not be turned on yet. Open R2 (link), press Add R2 subscription (free up to 10 GB), then in this Worker\'s Deployments press Retry build.', link: links.r2, linkText: 'Open R2' })
+  lines.push({ id: 'storage', ok: canWrite, text: canWrite ? 'Picture storage works (wrote and read a test file).' : 'The Worker cannot write to its picture storage.', fix: 'Turn on R2 first (R2 › Add R2 subscription, free up to 10 GB) and create a bucket. Then in this Worker: Settings › Bindings › + Add binding › R2 bucket, Variable name PICS, pick your bucket, Deploy.', link: links.r2, linkText: 'Open R2' })
   const base = h.publicBase
-  lines.push({ id: 'public', ok: !!base, text: base ? 'Public address: ' + base : 'No public address found.', fix: 'Open R2 (link), pick your bucket, Settings › Public Development URL › Allow. Copy the address it shows and paste it in the box below.', link: links.r2, linkText: 'Open R2' })
-  let corsOk = false, publicOk = false
-  if (base) {
+  if (!base) {
+    lines.push({ id: 'public', ok: true, text: 'Players load pictures through this kit (works now, 100,000 loads a day free).', fix: '' })
+    lines.push({ id: 'public-tip', ok: true, tip: true, text: 'Optional, for a busy pack: turn on your bucket\'s free public address (R2 › your bucket › Settings › Public Development URL › Allow, and add a CORS rule) and paste the address below.', link: links.r2, linkText: 'Open R2' })
+  } else {
+    lines.push({ id: 'public', ok: true, text: 'Public address: ' + base, fix: '' })
+    let corsOk = false, publicOk = false
     try {
       const r = await fetch(base + '/kit-check.txt', { headers: { Origin: 'https://example.org' }, cf: { cacheTtl: 0 } })
       publicOk = r.ok
@@ -150,7 +156,7 @@ async function publishFile(req, env, id, name) {
   return json({ ok: true, stored: key })
 }
 
-async function publishFinish(req, env, id) {
+async function publishFinish(req, env, id, origin) {
   const s = await readJson(env, 'uploads/' + id + '.json')
   if (!s) return fail(404, 'This upload has expired. Start again.')
   let b; try { b = await req.json() } catch { return fail(400, 'That was not readable JSON.') }
@@ -177,7 +183,7 @@ async function publishFinish(req, env, id) {
   const old = await readJson(env, dir + 'pack.json')
   const revision = ((old && old.revision) || 0) + 1
   const credits = Array.isArray(b.credits) ? b.credits.filter(c => c && typeof c.name === 'string').map(c => ({ name: c.name.slice(0, 60), pictures: Array.isArray(c.pictures) ? c.pictures.filter(k => k in entries) : [] })) : (old && old.credits) || []
-  const out = { ...pj, entries, entryCount: Object.keys(entries).length, revision, credits, publishedAt: new Date().toISOString(), publishedWith: 'wayward-crowd-kit ' + (env.KIT_VERSION || '') }
+  const out = { ...pj, entries, entryCount: Object.keys(entries).length, revision, credits, publishedAt: new Date().toISOString(), publishedWith: 'wayward-crowd-kit ' + VERSION }
   await putJson(env, dir + 'pack.json', out)
   await putJson(env, dir + '.files.json', have)
   const index = (await readJson(env, 'packs/index.json')) || { packs: {} }
@@ -185,7 +191,25 @@ async function publishFinish(req, env, id) {
   await putJson(env, 'packs/index.json', index)
   await env.PICS.delete('uploads/' + id + '.json')
   const info = await kitInfo(env)
-  return json({ ok: true, revision, pictures: out.entryCount, newPictures: changed, url: info.publicBase ? info.publicBase + '/' + dir + 'pack.json' : null })
+  return json({ ok: true, revision, pictures: out.entryCount, newPictures: changed, url: (info.publicBase || origin) + '/' + dir + 'pack.json' })
+}
+
+// Serves published pack files (pack.json and pictures) straight from the bucket, with CORS, so no public
+// bucket address is needed. On a custom domain, Cloudflare's cache keeps repeat loads off the bucket.
+async function servePackFile(req, env, p) {
+  const m = p.match(/^\/packs\/([A-Za-z0-9._-]{1,100})\/([A-Za-z0-9._-]{1,200})$/)
+  if (!m || m[2].startsWith('.')) return fail(404, 'Nothing here.')
+  const cache = caches.default
+  const hit = req.method === 'GET' ? await cache.match(req) : null
+  if (hit) return hit
+  const o = await env.PICS.get('packs/' + m[1] + '/' + m[2])
+  if (!o) return fail(404, 'Nothing here.')
+  const headers = new Headers(cors())
+  o.writeHttpMetadata(headers)
+  headers.set('ETag', o.httpEtag)
+  const res = new Response(req.method === 'HEAD' ? null : o.body, { headers })
+  if (req.method === 'GET' && /immutable/.test(headers.get('Cache-Control') || '')) await cache.put(req, res.clone())
+  return res
 }
 
 export default {
@@ -195,8 +219,9 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() })
     try {
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return new Response(OWNER_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
-      if (req.method === 'GET' && p === '/api/health') return json(await health(env))
-      if (req.method === 'GET' && p === '/api/check') return json(await check(env, url.hostname))
+      if (req.method === 'GET' && p === '/api/health') return json(await health(env, url.origin))
+      if (req.method === 'GET' && p === '/api/check') return json(await check(env, url.hostname, url.origin))
+      if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/packs/')) return servePackFile(req, env, p)
       if (req.method === 'GET' && p === '/api/packs') return json((await readJson(env, 'packs/index.json')) || { packs: {} })
       if (p.startsWith('/api/owner/')) {
         const a = ownerOk(req, env)
@@ -206,7 +231,7 @@ export default {
         let m = p.match(/^\/api\/owner\/publish\/([0-9a-f]{24})\/file\/([^/]+)$/)
         if (req.method === 'PUT' && m) return publishFile(req, env, m[1], decodeURIComponent(m[2]))
         m = p.match(/^\/api\/owner\/publish\/([0-9a-f]{24})\/finish$/)
-        if (req.method === 'POST' && m) return publishFinish(req, env, m[1])
+        if (req.method === 'POST' && m) return publishFinish(req, env, m[1], url.origin)
         if (req.method === 'POST' && p === '/api/owner/public-base') {
           // lets the owner paste their public address when the deploy step could not read it
           const b = await req.json().catch(() => ({}))
@@ -258,10 +283,10 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 const $=id=>document.getElementById(id);let files=null,packJson=null,packDir=''
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 async function runCheck(){const r=await (await fetch('/api/check')).json();$('ver').textContent=r.version
- $('check').innerHTML=r.lines.map(l=>'<div class="line"><span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>'+(l.ok?'':'<small>Fix: '+esc(l.fix)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText||'Open')+' ↗</a>':'')+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
+ $('check').innerHTML=r.lines.map(l=>'<div class="line">'+(l.tip?'<small>'+esc(l.text)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText)+' ↗</a>':'')+'</small>':'<span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>')+(l.ok||l.tip?'':'<small>Fix: '+esc(l.fix)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText||'Open')+' ↗</a>':'')+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
  $('baseRow').hidden=!!r.publicBase}
 async function loadPacks(){const r=await (await fetch('/api/packs')).json();const c=await (await fetch('/api/health')).json();const k=Object.entries(r.packs||{})
- $('packs').innerHTML=k.length?k.map(([id,p])=>'<div class="line"><b>'+esc(p.name)+'</b> · revision '+p.revision+' · '+p.pictures+' pictures<small>'+(c.publicBase?'Players paste: <code>'+esc(c.publicBase+'/packs/'+id+'/pack.json')+'</code>':'')+'</small></div>').join(''):'None yet.'}
+ $('packs').innerHTML=k.length?k.map(([id,p])=>'<div class="line"><b>'+esc(p.name)+'</b> · revision '+p.revision+' · '+p.pictures+' pictures<small>'+(c.packBase?'Players paste: <code>'+esc(c.packBase+'/packs/'+id+'/pack.json')+'</code>':'')+'</small></div>').join(''):'None yet.'}
 $('saveBase').onclick=async()=>{const r=await fetch('/api/owner/public-base',{method:'POST',headers:{'Authorization':'Bearer '+$('pw').value,'Content-Type':'application/json'},body:JSON.stringify({publicBase:$('base').value})});const j=await r.json();$('msg').textContent=j.error||'Saved.';runCheck()}
 $('dir').onchange=async e=>{files=[...e.target.files];const pj=files.find(f=>/(^|\\/)pack\\.json$/i.test(f.webkitRelativePath||f.name));if(!pj){$('picked').textContent='No pack.json in that folder.';return}
  packDir=(pj.webkitRelativePath||'').split('/').slice(-2,-1)[0]||'pack';packJson=JSON.parse((await pj.text()).replace(/^\\uFEFF/,''))

@@ -11,6 +11,6 @@
     // your picture storage; the deploy step also turns on its free public address and a read-only CORS rule
     { "binding": "PICS", "bucket_name": "wayward-crowd-pictures" }
   ],
-  "vars": { "KIT_VERSION": "0.1.0" },
+  "vars": {},
   "observability": { "enabled": false }
 }
