@@ -38,6 +38,11 @@ if [ -z "${GG_URL:-}" ]; then
   else
     echo "::warning::Couldn't check the GitGud token's expiry (HTTP $code)."
   fi
+  pcode=$(curl -s -o /dev/null -w '%{http_code}' -H "PRIVATE-TOKEN: $TOKEN" "https://gitgud.io/api/v4/projects/${GITGUD_PROJECT//\//%2F}" || echo 000)
+  if [ "$pcode" = 404 ]; then
+    echo "::error::gitgud.io/$GITGUD_PROJECT doesn't exist, or this token can't see it. Import the repo on GitGud under that name, or set the GITGUD_PROJECT variable to its real path."
+    exit 1
+  fi
   if [ -n "${GH_SYNC_TOKEN:-}" ]; then
     exp=$(curl -sI -H "Authorization: Bearer $GH_SYNC_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY" | tr -d '\r' | sed -n 's/^github-authentication-token-expiration: *//Ip' | cut -c1-10)
     if [ -n "$exp" ] && [ "$(days_left "$exp")" -le 14 ]; then
