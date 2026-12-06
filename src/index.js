@@ -226,7 +226,7 @@ export default {
 
 const OWNER_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wayward crowd pack kit</title>
-<style>
+<style>[hidden]{display:none!important}
 :root{--bg:#17151a;--panel:#211e25;--panel2:#2a2630;--line:#3a3541;--text:#ebe7ef;--dim:#a39cab;--accent:#e0a458;--ok:#7fd1a8;--bad:#e06b6b}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
 main{max-width:900px;margin:0 auto;padding:18px 20px}h1{font-size:21px;margin:0 0 2px}h1 span{color:var(--accent)}
@@ -265,7 +265,23 @@ async function loadPacks(){const r=await (await fetch('/api/packs')).json();cons
 $('saveBase').onclick=async()=>{const r=await fetch('/api/owner/public-base',{method:'POST',headers:{'Authorization':'Bearer '+$('pw').value,'Content-Type':'application/json'},body:JSON.stringify({publicBase:$('base').value})});const j=await r.json();$('msg').textContent=j.error||'Saved.';runCheck()}
 $('dir').onchange=async e=>{files=[...e.target.files];const pj=files.find(f=>/(^|\\/)pack\\.json$/i.test(f.webkitRelativePath||f.name));if(!pj){$('picked').textContent='No pack.json in that folder.';return}
  packDir=(pj.webkitRelativePath||'').split('/').slice(-2,-1)[0]||'pack';packJson=JSON.parse((await pj.text()).replace(/^\\uFEFF/,''))
- $('picked').textContent=(packJson.name||packDir)+': '+Object.keys(packJson.entries||{}).length+' pictures';$('go').disabled=false}
+ const probs=packProblems(packJson,new Set(files.map(f=>f.name)))
+ $('picked').innerHTML=esc((packJson.name||packDir)+': '+Object.keys(packJson.entries||{}).length+' pictures')+(probs.length?'<div class="bad">✗ Fix before publishing:<br>'+probs.slice(0,8).map(esc).join('<br>')+(probs.length>8?'<br>…and '+(probs.length-8)+' more':'')+'</div>':' <span class="ok">✓ pack.json looks right for the game</span>');$('go').disabled=probs.length>0}
+// Same rules the game uses when a player adds a pack by its address (checked against the game's dev2 build, 6 Dec 2026).
+function packProblems(p,have){const out=[],NAME=/^[A-Za-z0-9._-]{1,200}$/,FOLDER=/^[A-Za-z0-9._-]{1,100}$/
+ if(!p||typeof p!=='object'||typeof p.packFormat!=='number'||!p.entries||typeof p.entries!=='object')return['This is not a pack.json (needs packFormat and entries).']
+ if(p.packFormat>2)out.push('packFormat is '+p.packFormat+'; the game reads 2 at most.')
+ if(typeof p.keyVersion==='number'&&p.keyVersion>5)out.push('keyVersion is '+p.keyVersion+'; the game reads 5 at most.')
+ if(typeof p.id!=='string'||!p.id)out.push('The pack has no id.')
+ if(typeof p.folder!=='string'||!FOLDER.test(p.folder))out.push('folder must be letters, numbers, dot, dash or underscore.')
+ const w=p.wife;if(w!==undefined){const i=w&&w.inputs
+  if(!w||typeof w.id!=='string'||!w.id.startsWith('custom_')||!FOLDER.test(w.id))out.push('wife.id must start with custom_.')
+  if(!w||typeof w.name!=='string'||!i||typeof i!=='object')out.push('wife is missing her name or inputs.')
+  else{const miss=['background','taglineIndex','backstoryIndex','customTagline','customBackstory','customAppearance','look'].filter(k=>i[k]===undefined)
+   if(miss.length)out.push('Her description was not made by the game (missing '+miss.join(', ')+'). Use the pack.json the game made; do not write it by hand.')}}
+ for(const[k,v]of Object.entries(p.entries)){if(typeof v!=='string'||!NAME.test(v)||v==='.'||v==='..')out.push(k+': bad picture name')
+  else if(!have.has(v))out.push(v+' is in pack.json but not in the folder')}
+ return out}
 async function sha(buf){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].map(b=>b.toString(16).padStart(2,'0')).join('')}
 async function shrink(file,q){if(!q)return file;const bmp=await createImageBitmap(file);const c=new OffscreenCanvas(bmp.width,bmp.height);c.getContext('2d').drawImage(bmp,0,0);const b=await c.convertToBlob({type:'image/webp',quality:q});return b.size<file.size?b:file}
 $('go').onclick=async()=>{$('go').disabled=true;const q=+document.querySelector('input[name=q]:checked').value;const auth={'Authorization':'Bearer '+$('pw').value}
