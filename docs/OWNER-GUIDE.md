@@ -1,70 +1,111 @@
-# Owner guide: host your pack online, free
+# Owner guide: put your pack online, free, no GitHub
 
-For pack makers who want players to add their pack by a link. Everything runs on **your own** free Cloudflare account. Tested for real on 6 Dec 2026, start to finish, with the game adding the pack. Screenshots are from that test.
+For pack makers who want players to add their pack with one link. Everything runs on **your own** free Cloudflare account, in your web browser. You install nothing and need no GitHub.
 
-What you need: a Cloudflare account (free), a GitHub account (free, only for the Deploy button), a card on file at Cloudflare (R2 needs one even though it costs $0 within 10 GB), and your pack folder with its `pack.json`.
+Tested for real on 6 December 2026. The screenshots are from that test; your names will differ.
 
-About 10 minutes, once. After that, publishing an update is pick folder › Publish.
+**You need:** a free Cloudflare account ([sign up](https://dash.cloudflare.com/sign-up)), a card on file at Cloudflare (R2 asks for one, but it's **$0** up to 10 GB a month), and your pack folder with its `pack.json`.
 
-## 1. Turn on R2 first
+**Time:** about 10 minutes, once. After that, updating is: pick folder › Publish.
 
-Cloudflare dashboard › **R2 Object Storage** › **Add R2 subscription**. It uses your card on file and costs **$0** while you stay under 10 GB a month.
+| Step | What | Link |
+|---|---|---|
+| 1 | Turn on R2 (picture storage) | [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) |
+| 2 | Make a bucket for your pictures | [Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new) |
+| 3 | Make a Worker (your kit) | [Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) |
+| 4 | Paste the kit code into it | [Kit code](https://raw.githubusercontent.com/ZendSend/wayward-crowd-kit/main/src/index.js) |
+| 5 | Link the bucket to the Worker | Worker › Settings › Bindings |
+| 6 | Open your kit, make your owner key | Your Worker's **Visit** button |
+| 7 | Publish your pack | Your kit page |
+| 8 | Players add your link in the game | Game › Image packs |
 
-Do this before step 2. If you skip it, the first build fails with "bucket not found"; turn R2 on, then press **Retry build** in your Worker's Deployments.
+---
 
-## 2. Press Deploy
+## 1. Turn on R2
 
-Press the **Deploy to Cloudflare** button in the [README](../README.md). On the form:
+[Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) and press **Add R2 subscription to my account**. It uses your card on file; *Total Due Now* is **$0.00**, and it stays free up to 10 GB of pictures a month. You only do this once per account.
 
-- Connect GitHub when asked (Cloudflare makes a copy of this kit in your GitHub; tick **Create private Git repository** if you want it private).
-- If R2 is not on yet the form says *"uses R2 which is only available with an R2 subscription"*: go back to step 1.
-- Press **Deploy**.
+![Turn on R2: $0.00 due](img/n1-turn-on-r2.jpg)
 
-![Deploy form](img/1-deploy-form.jpg)
+## 2. Make a bucket
 
-The deploy runs [scripts/setup-bucket.mjs](../scripts/setup-bucket.mjs) by itself: it creates your picture storage `wayward-crowd-pictures`, turns on its free public address, adds a read-only CORS rule so the game may read it, and a rule that deletes unfinished uploads after 30 days. Nothing to click.
+[Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new). Type a name, for example `julia-pictures` (lowercase, dashes ok). Leave everything else as it is and press **Create bucket**.
 
-## 3. Set your owner password
+![Bucket name typed, Create bucket](img/n2-create-bucket.jpg)
 
-Your Worker › **Settings** › **Runtime variables and secrets** › **+ Add variable** › Type **Secret**, name `OWNER_KEY`, value: a password of 12+ characters only you know › **Deploy**.
+## 3. Make a Worker
 
-![Where to add the password](img/2-owner-password.jpg)
+[Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) › **Start with Hello World!**. Change the name to something like `julia-kit`, then press **Deploy**. Your kit's address will be `https://julia-kit.<your-name>.workers.dev`.
 
-(If the Deploy form already asked you for `OWNER_KEY`, skip this.)
+![Worker name typed, Deploy](img/n3-hello-world.jpg)
 
-## 4. Open your kit and check it
+## 4. Paste the kit code
 
-Open your Worker's address (`https://wayward-crowd-kit.<your-name>.workers.dev`, the **Visit** button). It checks everything by itself. All lines should be green. Anything red says exactly what to press and links straight to that page in your Cloudflare.
+1. Open the [kit code](https://raw.githubusercontent.com/ZendSend/wayward-crowd-kit/main/src/index.js) (a plain text page; no GitHub account needed). Click on it, press **Ctrl+A**, then **Ctrl+C**.
+2. Back on your Worker, press **Edit code** (top right). Click `worker.js` on the left if it isn't open.
+3. Click in the code, press **Ctrl+A**, then **Ctrl+V**. The file now starts with `// Wayward crowd pack kit`.
+4. Press **Deploy** (top right). Cloudflare shows *Version saved*.
 
-![Check my kit, all green](img/3-check-my-kit.jpg)
+![Kit code pasted, Deploy](img/n4-paste-code.jpg)
 
-## 5. Publish your pack
+## 5. Link the bucket
 
-On the same page: type your owner password, **Pick pack folder** (the folder with `pack.json` in it), leave Shrink on **WebP 78**, press **Publish**.
+On your Worker: **Settings** › **Bindings** › **+ Add binding** › **R2 bucket** › **Add Binding**. Variable name: `PICS` (capitals, exactly). R2 bucket: pick yours. Press **Deploy**.
 
-It shrinks the pictures in your browser, sends only new or changed ones, and gives you the link players paste.
+![Variable name PICS, bucket picked, Deploy](img/n5-link-storage.jpg)
 
-![Published](img/4-published.jpg)
+## 6. Open your kit and make your owner key
 
-## 6. Players add it
+Press **Visit** on your Worker. Your kit page opens and checks itself. Press **Make my owner key**. It shows a long random key once and this browser remembers it. Copy it into your password manager.
 
-In the game: **Image packs** › paste the link (ends in `/pack.json`) › **Add**. The pack shows under Installed.
+![Make my owner key](img/n6-make-owner-key.jpg)
 
-## Updating
+After that, **Check my kit** should be all green: owner key set, storage works, players load pictures through the kit.
 
-Change pictures or pack.json in your folder, then pick it and press Publish again. The revision goes up and only changed pictures are sent (in the test: revision 2, 0 new pictures). Players re-add the link to pick it up.
+## 7. Publish your pack
 
-![Update, 0 pictures re-sent](img/5-update.jpg)
+On the same page: the owner key is already filled in. Leave Shrink on **WebP 78**, press **Pick pack folder** (the folder with `pack.json` in it), then **Publish**. It checks your pack.json against the game's rules first, shrinks the pictures in your browser, sends only new or changed ones, and shows the link players paste, like:
+
+`https://julia-kit.<your-name>.workers.dev/packs/custom_julia/pack.json`
+
+![Published, with the link players paste](img/4-published.jpg)
+
+## 8. Players add it
+
+In the game: **Image packs** › paste the link › **Add**. The pack shows under Installed.
+
+---
+
+## Updating your pack
+
+Change pictures or pack.json in your folder, open your kit page, pick the folder, press **Publish**. The revision goes up and only changed pictures are sent. Players re-add the same link to get it.
+
+![Update: revision 2, 0 pictures re-sent](img/5-update.jpg)
+
+## Your owner key
+
+- **Change it:** kit page › **Your owner key** › **Change my owner key**. You get a new key once; the old one stops working.
+- **Lost it:** [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › delete `kit-owner.json` › open your kit page › **Make my owner key**.
+- **Your own password instead:** Worker › Settings › Variables and secrets › **+ Add variable** › Type **Secret**, name `OWNER_KEY` › Deploy. It replaces the made key.
+
+## Sharing on forums
+
+The link is for **playing**: the game reads it live. For forums such as F95zone, also share a normal zip of your pack folder on a host the forum allows (for example Mega or Gofile), with this link beside it.
 
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
-| Build failed: bucket not found | Step 1, then **Retry build** |
-| No owner password yet | Step 3 |
-| Game says *her description is from a version of the game this one cannot read* | The `wife` part of pack.json was not made by the game. Use the pack.json the game's own Share or pack tools made, don't write it by hand. |
-| Game says it found pack.json but not its pictures | Publish again; check every picture in pack.json is in the folder |
+| ✗ The Worker cannot write to its picture storage | Step 1 (R2 on) and step 5 (binding named exactly `PICS`) |
+| ✗ No owner key yet | Step 6 |
+| Publish says *Fix before publishing* | Read the line under it; usually a picture listed in pack.json is missing from the folder, or pack.json wasn't made by the game |
+| Game: *her description is from a version of the game this one cannot read* | Use the pack.json the game made; don't write it by hand |
+| Busy pack feels slow | Optional: bucket › Settings › Public Development URL › Allow, add a CORS rule, paste the address on the kit page |
 
 ## Remove everything
 
-Workers & Pages › `wayward-crowd-kit` › Settings › Delete. R2 › `wayward-crowd-pictures` › empty it, then Settings › Delete. GitHub › your copy › Settings › Delete. Optional: GitHub › Settings › Applications › Cloudflare › Uninstall, and Billing › R2 subscription › Cancel.
+[Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Delete. [R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › empty it › Settings › Delete. Optional: Billing › cancel the R2 subscription. Players who added your link lose its pictures; their saves are untouched.
+
+---
+
+*Prefer one button instead? See [OWNER-GUIDE-DEPLOY-BUTTON.md](OWNER-GUIDE-DEPLOY-BUTTON.md) (needs a GitHub account).*

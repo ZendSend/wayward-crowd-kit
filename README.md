@@ -22,7 +22,7 @@ the `build` line in [wrangler.jsonc](wrangler.jsonc), which Cloudflare runs befo
 
 **It never** sends anything to the Guidepost or anyone else, reads your other repositories, Workers, buckets or domains, installs anything on your PC, or charges anything by itself.
 
-**Step-by-step with screenshots: [docs/OWNER-GUIDE.md](docs/OWNER-GUIDE.md).** Turn on R2 in your Cloudflare first (R2 › Add R2 subscription, $0 within 10 GB), or the first build fails.
+**Easiest, no GitHub: [step-by-step guide with screenshots](docs/OWNER-GUIDE.md)** (paste one file into Cloudflare's dashboard). The button below is the other way, and needs GitHub. Turn on R2 in your Cloudflare first (R2 › Add R2 subscription, $0 within 10 GB), or the first build fails.
 
 ## After deploying
 
