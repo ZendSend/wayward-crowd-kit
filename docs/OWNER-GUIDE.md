@@ -32,7 +32,7 @@ Do this first: every link in this guide opens **your own** Cloudflare account, s
 
 ![Cloudflare's sign-in page, logged out. New owners press Sign up (top right, or under the Sign in button).](img/n0-sign-in.jpg)
 
-*This is what you see when you're logged out. Cloudflare shows this page light even in dark mode; everything after you log in is dark. New here? Press **Sign up**. Got an account? Fill in Email and Password and press **Sign in** (or use Google, Apple or GitHub if that's how you signed up).*
+*This is what you see when you're logged out. Shown dark here to match the rest of the guide; on your screen Cloudflare shows this one page light until you log in. New here? Press **Sign up**. Got an account? Fill in Email and Password and press **Sign in** (or use Google, Apple or GitHub if that's how you signed up).*
 
 Already have a Cloudflare account? Just log in and go to step 2.
 
