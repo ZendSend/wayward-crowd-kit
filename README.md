@@ -18,7 +18,7 @@ Pressing Deploy does exactly these things, all on **your** accounts. Each can be
 | 6 | An R2 subscription, if your account doesn't have one: card on file, $0 within the free 10 GB | Your Cloudflare billing | R2 | Billing › Subscriptions |
 
 Steps 4a to 4c run in the deploy command, which Cloudflare shows you pre-filled before you press Deploy:
-`npm run deploy` (it creates the bucket if missing, deploys, then sets the public address, CORS rule and cleanup rule). Read [scripts/setup-bucket.mjs](scripts/setup-bucket.mjs): it prints every command before it runs it, and only touches the bucket named in [wrangler.jsonc](wrangler.jsonc).
+the `build` line in [wrangler.jsonc](wrangler.jsonc), which Cloudflare runs before every deploy (it creates the bucket if missing and sets the public address, CORS rule and cleanup rule). Read [scripts/setup-bucket.mjs](scripts/setup-bucket.mjs): it prints every command before it runs it, and only touches the bucket named in [wrangler.jsonc](wrangler.jsonc).
 
 **It never** sends anything to the Guidepost or anyone else, reads your other repositories, Workers, buckets or domains, installs anything on your PC, or charges anything by itself.
 

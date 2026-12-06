@@ -3,6 +3,9 @@
 {
   "name": "wayward-crowd-kit",           // your Worker (the kit's small program)
   "main": "src/index.js",
+  // Before each deploy, Cloudflare runs this. It only touches the bucket below: creates it if missing,
+  // turns on its free public address, sets a read-only CORS rule and a 30-day cleanup rule for unfinished uploads.
+  "build": { "command": "node scripts/setup-bucket.mjs" },
   "compatibility_date": "2026-11-01",
   "r2_buckets": [
     // your picture storage; the deploy step also turns on its free public address and a read-only CORS rule

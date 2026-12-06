@@ -4,7 +4,7 @@
   "private": true,
   "description": "Host your own Wayward image pack online, on your own free Cloudflare account. Optional crowd features come later.",
   "scripts": {
-    "deploy": "node scripts/setup-bucket.mjs before && wrangler deploy && node scripts/setup-bucket.mjs after",
+    "deploy": "wrangler deploy",
     "test": "node test/kit.test.mjs",
     "dev": "wrangler dev"
   },
