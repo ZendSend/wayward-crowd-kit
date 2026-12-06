@@ -49,7 +49,7 @@ if (!existsSync(cfg) || DRY) writeFileSync(cfg, JSON.stringify({
 }, null, 2))
 
 say('\nStep 2 of 2: making your Worker and picture bucket.\n')
-const r = wrangler(['deploy', '--config', cfg], { capture: true })
+const r = wrangler(['deploy', '--config', `.kit-${name}.jsonc`], { capture: true })
 if (r.status !== 0) {
   if (/10042|enable R2|R2 is not enabled/i.test(r.out)) say('\nR2 isn\'t turned on yet. Turn it on here, then run setup again:\n  https://dash.cloudflare.com/?to=/:account/r2/overview')
   else say('\nSomething went wrong (see above). Run setup again; it is safe to repeat.')
