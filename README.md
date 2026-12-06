@@ -39,3 +39,21 @@ Delete the Worker (step 3), the bucket (step 4), and the GitHub copy (step 1). P
 ## Hooks
 
 `guidepost.crowd.ownerPage` (GET /), `guidepost.crowd.health` (GET /api/health), `guidepost.crowd.checkKit` (GET /api/check), `guidepost.crowd.packs` (GET /api/packs), `guidepost.crowd.ownerPublish` (POST /api/owner/publish/start, PUT …/file/<name>, POST …/finish). All reach only this kit's own R2 bucket. Made by ExTendZone.
+
+## For maintainers: AI handoff
+
+If one AI's limit runs out, open any other (Claude Code, Codex, Cursor, Gemini CLI, Copilot, ChatGPT…) in this repo and paste:
+
+```
+Read AGENTS.md in this repo first and follow it. Then: <your task>
+```
+
+Where the instructions are (GitGud is the main copy):
+
+| Repo | Instructions |
+|---|---|
+| Guidepost site and mods (private) | https://gitgud.io/ExTendZone/wayward-guidepost/-/blob/main/AGENTS.md |
+| Wayward PC Helper downloads | https://gitgud.io/ExTendZone/wayward-helper/-/blob/main/AGENTS.md |
+| Crowd pack kit | https://gitgud.io/ExTendZone/wayward-crowd-kit/-/blob/main/AGENTS.md |
+
+`CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` only point to `AGENTS.md`. Codex and Cursor read `AGENTS.md` by themselves.
