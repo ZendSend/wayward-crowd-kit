@@ -22,6 +22,8 @@ the `build` line in [wrangler.jsonc](wrangler.jsonc), which Cloudflare runs befo
 
 **It never** sends anything to the Guidepost or anyone else, reads your other repositories, Workers, buckets or domains, installs anything on your PC, or charges anything by itself.
 
+**Step-by-step with screenshots: [docs/OWNER-GUIDE.md](docs/OWNER-GUIDE.md).** Turn on R2 in your Cloudflare first (R2 › Add R2 subscription, $0 within 10 GB), or the first build fails.
+
 ## After deploying
 
 Open your Worker's address (shown at the end, like `https://wayward-crowd-kit.<you>.workers.dev`). Its page checks everything (owner password, storage, public address, CORS) and shows a fix for anything red. Then pick your pack folder and press Publish. Players paste the link it gives into the game's Image packs › Online URL.
