@@ -15,7 +15,7 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 | 3 | Make a bucket for your pictures | [Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new) |
 | 4 | Make a Worker (your kit) | [Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) |
 | 5 | Paste the kit code into it | [Kit code](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js) |
-| 6 | Link the bucket to the Worker | Worker › Settings › Bindings |
+| 6 | Link the bucket to the Worker | [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Bindings |
 | 7 | Open your kit, make your owner key | Your Worker's **Visit** button |
 | 8 | Publish your pack | Your kit page |
 | 9 | Players add your link in the game | Game › Image packs |
@@ -107,7 +107,7 @@ Already have a Cloudflare account? Just log in and go to step 2.
 
 ## 6. Link the bucket
 
-On your Worker: **Settings** › **Bindings** › **+ Add binding** › **R2 bucket** › **Add Binding**. Variable name: `PICS` (capitals, exactly). R2 bucket: pick yours. Press **Deploy**.
+Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker (if you're not already on it) › **Settings** › **Bindings** › **+ Add binding** › **R2 bucket** › **Add Binding**. Variable name: `PICS` (capitals, exactly). R2 bucket: pick yours. Press **Deploy**.
 
 ![Add binding › R2 bucket › Add Binding](img/n5a-pick-r2-bucket.jpg)
 
@@ -155,7 +155,7 @@ Change pictures or pack.json in your folder, open your kit page, pick the folder
 
 - **Change it:** kit page › **Your owner key** › **Change my owner key**. You get a new key once; the old one stops working.
 - **Lost it:** [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › delete `kit-owner.json` › open your kit page › **Make my owner key**.
-- **Your own password instead:** Worker › Settings › Variables and secrets › **+ Add variable** › Type **Secret**, name `OWNER_KEY` › Deploy. It replaces the made key.
+- **Your own password instead:** your kit page's **Open this Worker's Settings** link, or [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Variables and secrets › **+ Add variable** › Type **Secret**, name `OWNER_KEY` › Deploy. It replaces the made key.
 
 ## Sharing on forums
 
@@ -170,11 +170,11 @@ The link is for **playing**: the game reads it live. For forums such as F95zone,
 | ✗ No owner key yet | Step 7 |
 | Publish says *Fix before publishing* | Read the line under it; usually a picture listed in pack.json is missing from the folder, or pack.json wasn't made by the game |
 | Game: *her description is from a version of the game this one cannot read* | Use the pack.json the game made; don't write it by hand |
-| Busy pack feels slow | Optional: bucket › Settings › Public Development URL › Allow, add a CORS rule, paste the address on the kit page |
+| Busy pack feels slow | Optional: [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › Settings › Public Development URL › Allow, add a CORS rule, paste the address on the kit page |
 
 ## Remove everything
 
-[Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Delete. [R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › empty it › Settings › Delete. Optional: Billing › cancel the R2 subscription. Players who added your link lose its pictures; their saves are untouched.
+[Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Delete. [R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › empty it › Settings › Delete. Optional: [Billing › Subscriptions](https://dash.cloudflare.com/?to=/:account/billing/subscriptions) › cancel the R2 subscription. Players who added your link lose its pictures; their saves are untouched.
 
 ---
 

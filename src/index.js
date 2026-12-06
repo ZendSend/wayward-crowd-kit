@@ -311,8 +311,8 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <div class="box"><h2>Your owner key</h2>
 <div class="dim">The key lets you publish. Anyone with it can change your packs, so keep it to yourself.<br>
 <b>Change it</b> any time: the key above must be in the Owner key box, then press the button. You get a new key once, and the old one stops working.<br>
-<b>Lost it?</b> Cloudflare › R2 › your bucket › delete <code>kit-owner.json</code>, then open this page and make a new one.<br>
-<b>Set your own instead?</b> Worker › Settings › Variables and secrets › + Add variable › Secret, name <code>OWNER_KEY</code>. It then replaces the made key.</div>
+<b>Lost it?</b> <a data-cf="r2" target="_blank">Open R2 ↗</a> › your bucket › delete <code>kit-owner.json</code>, then open this page and make a new one.<br>
+<b>Set your own instead?</b> <a data-cf="settings" target="_blank">Open this Worker's Settings ↗</a> › Variables and secrets › + Add variable › Secret, name <code>OWNER_KEY</code>. It then replaces the made key.</div>
 <div class="row"><button class="sub" id="changeKey">Change my owner key</button></div><div id="changeMsg" class="dim"></div></div>
 <div class="box"><h2>Published packs</h2><div id="packs" class="dim">…</div></div>
 <div class="box"><h2>3. A download for sharing <span class="dim" style="font-size:13px;font-weight:normal">(on hold)</span></h2>
@@ -324,6 +324,10 @@ A <b>Download as zip</b> button is on hold: whether it is added depends on how f
 </main>
 <script>
 const $=id=>document.getElementById(id);let files=null,packJson=null,packDir=''
+// Direct links into the owner's own Cloudflare dashboard; ':account' lets Cloudflare pick the logged-in account.
+const CF='https://dash.cloudflare.com/?to=/:account/',CFL={r2:CF+'r2/overview',settings:CF+'workers/services/view/'+location.hostname.split('.')[0]+'/production/settings'}
+function cfLinks(){document.querySelectorAll('a[data-cf]').forEach(a=>{a.href=CFL[a.dataset.cf];a.rel='noopener'})}
+addEventListener('DOMContentLoaded',cfLinks)
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 async function runCheck(){const r=await (await fetch('/api/check')).json();$('claimBox').hidden=!!r.ownerKeySet;$('ver').textContent=r.version
  $('check').innerHTML=r.lines.map(l=>'<div class="line">'+(l.tip?'<small>'+esc(l.text)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText)+' ↗</a>':'')+'</small>':'<span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>')+(l.ok||l.tip?'':'<small>Fix: '+esc(l.fix)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText||'Open')+' ↗</a>':'')+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
@@ -369,7 +373,7 @@ try{const k=localStorage.getItem('wayward-kit-owner-key');if(k)$('pw').value=k}c
 $('claim').onclick=async()=>{$('claim').disabled=true;const r=await fetch('/api/claim',{method:'POST'});const j=await r.json()
  if(!r.ok){$('claimMsg').textContent=j.error||'Could not make a key.';return}
  $('newKey').value=j.key;$('keyRow').hidden=false;$('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}
- $('claimMsg').innerHTML='<span class="ok">✓ Done. This browser remembers it. Copy it and keep it safe: it is not shown again.</span> Lost it? In Cloudflare › R2 › your bucket, delete kit-owner.json and make a new one.';runCheck()}
+ $('claimMsg').innerHTML='<span class="ok">✓ Done. This browser remembers it. Copy it and keep it safe: it is not shown again.</span> Lost it? <a data-cf="r2" target="_blank">Open R2 ↗</a> › your bucket, delete kit-owner.json and make a new one.';cfLinks();runCheck()}
 $('changeKey').onclick=async()=>{const r=await fetch('/api/owner/new-key',{method:'POST',headers:{'Authorization':'Bearer '+$('pw').value}});const j=await r.json()
  if(!r.ok){$('changeMsg').textContent=j.error||'Could not change it.';return}
  $('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}
