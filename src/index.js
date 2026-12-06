@@ -62,11 +62,34 @@ async function readJson(env, key) {
 const putJson = (env, key, data, cache = 'no-cache') =>
   env.PICS.put(key, JSON.stringify(data, null, 1), { httpMetadata: { contentType: 'application/json; charset=utf-8', cacheControl: cache } })
 
-function ownerOk(req, env) {
-  if (!env.OWNER_KEY || String(env.OWNER_KEY).length < 8) return 'no-key'
+// Owner key: either a Worker secret OWNER_KEY, or a random key the kit makes on first visit ("Make my owner key").
+// For the second kind only a SHA-256 of the key is stored (kit-owner.json); the key itself is shown once, to the owner.
+const OWNER_FILE = 'kit-owner.json'
+const hasSecret = env => !!(env.OWNER_KEY && String(env.OWNER_KEY).length >= 8)
+async function claimedSha(env) { const o = env.PICS ? await readJson(env, OWNER_FILE) : null; return o && o.sha256 || null }
+async function ownerOk(req, env) {
   const h = req.headers.get('Authorization') || ''
   const given = h.startsWith('Bearer ') ? h.slice(7) : ''
-  return given && sameText(given, String(env.OWNER_KEY)) ? 'ok' : 'wrong'
+  if (hasSecret(env)) return given && sameText(given, String(env.OWNER_KEY)) ? 'ok' : 'wrong'
+  const sha = await claimedSha(env)
+  if (!sha) return 'no-key'
+  return given && sameText(await sha256Hex(new TextEncoder().encode(given)), sha) ? 'ok' : 'wrong'
+}
+// Owner asks for a new key (needs the current one). The old key stops working at once.
+async function changeOwnerKey(env) {
+  if (hasSecret(env)) return fail(409, 'This kit uses a key set in Cloudflare (OWNER_KEY). Change it there: Worker › Settings › Variables and secrets.')
+  const key = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 28)
+  await putJson(env, OWNER_FILE, { sha256: await sha256Hex(new TextEncoder().encode(key)), at: new Date().toISOString() })
+  return json({ ok: true, key })
+}
+async function claimOwnerKey(env) {
+  if (hasSecret(env) || await claimedSha(env)) return fail(409, 'This kit already has an owner key.')
+  const key = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 28)
+  const sha = await sha256Hex(new TextEncoder().encode(key))
+  // onlyIf: only writes when the file does not exist yet, so two visitors can never both claim it
+  const put = await env.PICS.put(OWNER_FILE, JSON.stringify({ sha256: sha, at: new Date().toISOString() }), { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'application/json', cacheControl: 'no-cache' } })
+  if (!put) return fail(409, 'This kit already has an owner key.')
+  return json({ ok: true, key })
 }
 
 async function kitInfo(env) { return env.PICS ? ((await readJson(env, 'kit-info.json')) || {}) : {} }
@@ -76,7 +99,8 @@ async function health(env, origin) {
   return {
     kit: 'wayward-crowd-kit',
     version: VERSION,
-    ownerKeySet: !!(env.OWNER_KEY && String(env.OWNER_KEY).length >= 8),
+    ownerKeySet: hasSecret(env) || !!(await claimedSha(env).catch(() => null)),
+    ownerKeyFrom: hasSecret(env) ? 'secret' : null,
     storage: !!env.PICS,
     publicBase: info.publicBase || null,
     // Where players load packs from: the bucket's own public address if set, else this Worker itself.
@@ -95,7 +119,7 @@ async function check(env, host, origin) {
     settings: dash + 'workers/services/view/' + worker + '/production/settings',
     r2: dash + 'r2/overview',
   }
-  lines.push({ id: 'owner-key', ok: h.ownerKeySet, text: h.ownerKeySet ? 'Owner password is set.' : 'No owner password yet.', fix: 'Open Settings (link). In "Runtime variables and secrets" press + Add variable, set Type to Secret, name it OWNER_KEY, type a password of 12+ characters, press Deploy. Then press Check my kit again.', link: links.settings, linkText: 'Open this Worker\'s Settings' })
+  lines.push({ id: 'owner-key', ok: h.ownerKeySet, text: h.ownerKeySet ? 'Owner key is set.' : 'No owner key yet.', fix: 'Press Make my owner key at the top of this page. (Or set your own: Settings link › + Add variable › Secret, name OWNER_KEY, Deploy.)', link: links.settings, linkText: 'Open this Worker\'s Settings' })
   let canWrite = false
   try {
     await env.PICS.put('kit-check.txt', 'wayward crowd kit check ' + new Date().toISOString(), { httpMetadata: { contentType: 'text/plain', cacheControl: 'no-cache' } })
@@ -223,10 +247,12 @@ export default {
       if (req.method === 'GET' && p === '/api/check') return json(await check(env, url.hostname, url.origin))
       if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/packs/')) return servePackFile(req, env, p)
       if (req.method === 'GET' && p === '/api/packs') return json((await readJson(env, 'packs/index.json')) || { packs: {} })
+      if (req.method === 'POST' && p === '/api/claim') return claimOwnerKey(env)
       if (p.startsWith('/api/owner/')) {
-        const a = ownerOk(req, env)
-        if (a === 'no-key') return fail(401, 'This kit has no owner password yet. Set OWNER_KEY in the Worker settings.')
+        const a = await ownerOk(req, env)
+        if (a === 'no-key') return fail(401, 'This kit has no owner key yet. Press Make my owner key at the top of this page.')
         if (a !== 'ok') return fail(401, 'Wrong owner password.')
+        if (req.method === 'POST' && p === '/api/owner/new-key') return changeOwnerKey(env)
         if (req.method === 'POST' && p === '/api/owner/publish/start') return publishStart(req, env)
         let m = p.match(/^\/api\/owner\/publish\/([0-9a-f]{24})\/file\/([^/]+)$/)
         if (req.method === 'PUT' && m) return publishFile(req, env, m[1], decodeURIComponent(m[2]))
@@ -267,15 +293,26 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <main>
 <h1>Wayward <span>crowd pack kit</span></h1>
 <div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
+<div class="box" id="claimBox" hidden><h2>First: make your owner key</h2>
+<div class="dim">Your kit needs a key so only you can publish. Press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager). Do this right after setting up, because the first person to press it gets the key.</div>
+<div class="row"><button id="claim">Make my owner key</button></div>
+<div class="row" id="keyRow" hidden><input type="text" id="newKey" readonly><button class="sub" id="copyKey">Copy</button></div>
+<div id="claimMsg" class="dim"></div></div>
 <div class="box"><h2>1. Check my kit</h2><div id="check" class="dim">Checking…</div>
 <div class="row" id="baseRow" hidden><input type="text" id="base" placeholder="https://pub-….r2.dev"><button class="sub" id="saveBase">Save public address</button></div></div>
 <div class="box"><h2>2. Publish a pack</h2>
 <div class="dim">Pick the pack's folder (the one with pack.json in it). Pictures are shrunk in this browser first if you choose, and only new or changed ones are sent.</div>
-<div class="row"><input type="password" id="pw" placeholder="Owner password" autocomplete="current-password"></div>
+<div class="row"><input type="password" id="pw" placeholder="Owner key" autocomplete="current-password"></div>
 <div class="row"><b>Shrink:</b><label><input type="radio" name="q" value="0.78" checked> WebP quality 78 (suggested)</label><label><input type="radio" name="q" value="0.70"> 70</label><label><input type="radio" name="q" value="0"> Keep as is</label></div>
 <div class="row"><label class="btn">Pick pack folder<input type="file" id="dir" webkitdirectory hidden></label><span id="picked" class="dim"></span></div>
 <div class="row"><button id="go" disabled>Publish</button></div>
 <div class="meter"><i id="bar"></i></div><div id="msg" class="dim"></div></div>
+<div class="box"><h2>Your owner key</h2>
+<div class="dim">The key lets you publish. Anyone with it can change your packs, so keep it to yourself.<br>
+<b>Change it</b> any time: the key above must be in the Owner key box, then press the button. You get a new key once, and the old one stops working.<br>
+<b>Lost it?</b> Cloudflare › R2 › your bucket › delete <code>kit-owner.json</code>, then open this page and make a new one.<br>
+<b>Set your own instead?</b> Worker › Settings › Variables and secrets › + Add variable › Secret, name <code>OWNER_KEY</code>. It then replaces the made key.</div>
+<div class="row"><button class="sub" id="changeKey">Change my owner key</button></div><div id="changeMsg" class="dim"></div></div>
 <div class="box"><h2>Published packs</h2><div id="packs" class="dim">…</div></div>
 <div class="box"><h2>3. A download for sharing <span class="dim" style="font-size:13px;font-weight:normal">(on hold)</span></h2>
 <div class="dim">The link above is for <b>playing</b>: the game reads it live, and players pick up each new revision from the same link. It is not a download, and there is no zip behind it.<br>
@@ -287,7 +324,7 @@ A <b>Download as zip</b> button is on hold: whether it is added depends on how f
 <script>
 const $=id=>document.getElementById(id);let files=null,packJson=null,packDir=''
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
-async function runCheck(){const r=await (await fetch('/api/check')).json();$('ver').textContent=r.version
+async function runCheck(){const r=await (await fetch('/api/check')).json();$('claimBox').hidden=!!r.ownerKeySet;$('ver').textContent=r.version
  $('check').innerHTML=r.lines.map(l=>'<div class="line">'+(l.tip?'<small>'+esc(l.text)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText)+' ↗</a>':'')+'</small>':'<span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>')+(l.ok||l.tip?'':'<small>Fix: '+esc(l.fix)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText||'Open')+' ↗</a>':'')+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
  $('baseRow').hidden=!!r.publicBase}
 async function loadPacks(){const r=await (await fetch('/api/packs')).json();const c=await (await fetch('/api/health')).json();const k=Object.entries(r.packs||{})
@@ -327,5 +364,15 @@ $('go').onclick=async()=>{$('go').disabled=true;const q=+document.querySelector(
   r=await fetch('/api/owner/publish/'+j.uploadId+'/finish',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({packJson:{...packJson,entries}})});j=await r.json();if(!r.ok)throw new Error(j.error)
   $('bar').style.width='100%';$('msg').innerHTML='<span class="ok">✓ Revision '+j.revision+' is online ('+j.pictures+' pictures, '+j.newPictures+' new).</span>'+(j.url?' Players paste this into Image packs › Online URL:<br><code>'+esc(j.url)+'</code>':'');loadPacks()
  }catch(e){$('msg').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}finally{$('go').disabled=false}}
+try{const k=localStorage.getItem('wayward-kit-owner-key');if(k)$('pw').value=k}catch(e){}
+$('claim').onclick=async()=>{$('claim').disabled=true;const r=await fetch('/api/claim',{method:'POST'});const j=await r.json()
+ if(!r.ok){$('claimMsg').textContent=j.error||'Could not make a key.';return}
+ $('newKey').value=j.key;$('keyRow').hidden=false;$('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}
+ $('claimMsg').innerHTML='<span class="ok">✓ Done. This browser remembers it. Copy it and keep it safe: it is not shown again.</span> Lost it? In Cloudflare › R2 › your bucket, delete kit-owner.json and make a new one.';runCheck()}
+$('changeKey').onclick=async()=>{const r=await fetch('/api/owner/new-key',{method:'POST',headers:{'Authorization':'Bearer '+$('pw').value}});const j=await r.json()
+ if(!r.ok){$('changeMsg').textContent=j.error||'Could not change it.';return}
+ $('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}
+ $('changeMsg').innerHTML='<span class="ok">✓ New key: <code>'+esc(j.key)+'</code></span> Copy it and keep it safe; it is not shown again. The old key no longer works.'}
+$('copyKey').onclick=()=>{navigator.clipboard.writeText($('newKey').value);$('copyKey').textContent='Copied'}
 runCheck();loadPacks()
 </script>`
