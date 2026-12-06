@@ -123,17 +123,25 @@ Press **Visit** on your Worker. Your kit page opens and checks itself. Press **M
 
 After that, **Check my kit** should be all green: owner key set, storage works, players load pictures through the kit.
 
+![Check my kit, all green (hancock-kit, tested 6 Dec)](img/h1-kit-green.jpg)
+
 ## 8. Publish your pack
 
 On the same page: the owner key is already filled in. Leave Shrink on **WebP 78**, press **Pick pack folder** (the folder with `pack.json` in it), then **Publish**. It checks your pack.json against the game's rules first, shrinks the pictures in your browser, sends only new or changed ones, and shows the link players paste, like:
 
 `https://hancock-kit.<your-name>.workers.dev/packs/custom_hancock/pack.json`
 
-![Published, with the link players paste](img/4-published.jpg)
+![Published: revision 1, 5 pictures, with the link players paste](img/h2-published.jpg)
 
 ## 9. Players add it
 
-In the game: **Image packs** › paste the link › **Add**. The pack shows under Installed.
+In the game: **Image packs** › paste the link into *Or add a pack someone has put online* › **Add**. The game says what it added, and the pack shows under **Installed**.
+
+![The game added the pack: 5 pictures, Boa Hancock is on the New Game list](img/h3-game-added.jpg)
+
+If the pack has a character, she's on the **New Game** list, with her picture loaded from your kit:
+
+![Boa Hancock on the New Game list, from the pack](img/h4-new-game-list.jpg)
 
 ---
 
