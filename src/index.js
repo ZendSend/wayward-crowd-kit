@@ -277,11 +277,11 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <div class="row"><button id="go" disabled>Publish</button></div>
 <div class="meter"><i id="bar"></i></div><div id="msg" class="dim"></div></div>
 <div class="box"><h2>Published packs</h2><div id="packs" class="dim">…</div></div>
-<div class="box"><h2>3. A download for sharing <span class="dim" style="font-size:13px;font-weight:normal">(coming later)</span></h2>
+<div class="box"><h2>3. A download for sharing <span class="dim" style="font-size:13px;font-weight:normal">(on hold)</span></h2>
 <div class="dim">The link above is for <b>playing</b>: the game reads it live, and players pick up each new revision from the same link. It is not a download, and there is no zip behind it.<br>
 For forums such as F95zone, share a <b>normal zip</b> as well: zip your pack folder, upload it to a file host the forum allows (for example Mega or Gofile), and post that link with this one beside it. Upload a new zip now and then; a zip that keeps changing behind one link would be confusing.<br>
-A <b>Download as zip</b> button for the current revision will go here. It is not built yet. Until then, zip the same folder you publish from.</div>
-<div class="row"><button disabled title="Not built yet">Download as zip</button></div></div>
+A <b>Download as zip</b> button is on hold: whether it is added depends on how forums and owners end up sharing packs. For now, zip the same folder you publish from.</div>
+<div class="row"><button disabled title="On hold">Download as zip</button></div></div>
 <div class="dim" style="font-size:13px">Everything this kit does is in its public code. It never sends anything anywhere except your own Cloudflare account.</div>
 </main>
 <script>
