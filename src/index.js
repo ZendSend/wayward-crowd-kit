@@ -899,8 +899,8 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <h1><span id="name">…</span> <span class="dim" style="color:var(--dim)">crowd gallery</span></h1>
 <div class="dim" id="state"></div>
 <div class="box"><h2>Help draw this pack</h2>
-<div class="dim">Pictures are drawn on your own PC, with the pack's preset, and sent in from Guidepost. In the game: <b>Mods › Picture Review › Crowd packs</b>, paste the link below, press <b>Load the preset</b>, draw pictures of her, then press <b>Send to pack</b> under the ones you like. The owner adds the best ones to the pack, with your name in its credits.</div>
-<div class="row">Pack link: <code id="link"></code></div><div class="row" id="presetRow"></div></div>
+<div class="dim">Pictures are drawn on your own PC, with the pack's preset, and sent in from Guidepost. In the game: <b>Mods › Picture Review › Crowd packs</b>, paste this page's link, press <b>Load the preset</b>, draw pictures of her, then press <b>Send to pack</b> under the ones you like. The owner adds the best ones to the pack, with your name in its credits.</div>
+<div class="row">Link for Guidepost: <code id="glink"></code></div><div class="row dim">To play the pack: Image packs › Online URL › <code id="link"></code></div><div class="row" id="presetRow"></div></div>
 <div class="row"><b>Vote:</b><span class="dim">keep the ones that look right for the pack, discard the rest. One vote per picture; press again to take it back.</span><span style="flex:1"></span>
 <select id="sort"><option value="new">Newest first</option><option value="best">Most keeps first</option><option value="few">Fewest votes first</option></select>
 <select id="show"><option value="open">Up for votes</option><option value="added">Already in the pack</option><option value="all">All</option></select></div>
@@ -912,7 +912,7 @@ const $=id=>document.getElementById(id),pack=location.pathname.split('/')[2],esc
 let D=null,mine={};try{mine=JSON.parse(localStorage.getItem('crowd-votes-'+pack)||'{}')}catch(e){}
 const short=k=>String(k).split('__').slice(1).filter(x=>!/^v-[0-9]+$/.test(x)).join(' · ')
 async function load(){const r=await fetch('/api/crowd/'+pack);D=await r.json();if(!r.ok){$('name').textContent='No such pack';$('msg').textContent=D.error||'';return}
- document.title=D.name+' crowd gallery';$('name').textContent=D.name;$('link').textContent=D.packUrl
+ document.title=D.name+' crowd gallery';$('name').textContent=D.name;$('link').textContent=D.packUrl;$('glink').textContent=D.gallery
  $('state').innerHTML=D.open?'<span class="ok">Taking pictures</span> (up to '+D.perDay+' a day from one name'+(D.check?'; the owner checks each one before it shows here':'')+').'+(D.waiting?' '+D.waiting+' waiting for the owner.':''):'Not taking new pictures right now. You can still vote.'
  $('presetRow').innerHTML=D.preset?'Preset (workflow, LoRAs, prompts): <a href="'+esc(D.preset)+'" target="_blank" rel="noopener">preset.json</a>':'<span class="dim">This pack has no preset yet.</span>'
  draw()}
