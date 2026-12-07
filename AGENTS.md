@@ -48,7 +48,7 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 | Hosted installer (page + relay) | `installer/worker.js`, `installer/wrangler.jsonc` (bundles `src/index.js` as text). Deploy: `npx wrangler deploy --config installer/wrangler.jsonc` (owner's OK first: it's live) |
 | Owner guides | `docs/OWNER-GUIDE.md` (main, no GitHub), `docs/OWNER-GUIDE-DEPLOY-BUTTON.md`, pictures in `docs/img/` |
 | One-file dark HTML copy of the guide | `python3 scripts/guide-html.py OUT.html` (pictures inlined) |
-| End-to-end test | `test/kit.test.mjs` |
+| End-to-end test | `test/kit.test.mjs`, then `test/crowd.test.mjs` (crowd: join, send, limits, votes, add to pack, block; same KIT, KEY, PACK) |
 | Local secrets for `wrangler dev` (never committed) | `.dev.vars` (copy of `.dev.vars.example`) |
 | GitGud sync | `.github/workflows/sync-gitgud.yml`, `.github/sync-gitgud.sh` |
 
