@@ -3,7 +3,8 @@
 # Run by .github/workflows/sync-gitgud.yml. Rules:
 # - A branch or tag that is newer on one side is copied to the other (fast-forward only).
 # - A branch on only one side is copied to the other. To delete a branch, delete it on GitHub
-#   (the delete event removes it on GitGud too); a branch deleted only on GitGud comes back.
+#   (the delete event removes it on GitGud too, but only once it is merged into main there; main is never
+#   deleted); a branch deleted only on GitGud comes back. GitGud is never force-pushed.
 # - If both sides changed the same branch differently, GitGud wins. GitHub's version is kept
 #   as a branch named github-conflict/<branch>-<time>, so nothing is lost.
 # - Tags are never deleted. A tag that differs: GitGud wins.
@@ -51,9 +52,20 @@ if [ -z "${GG_URL:-}" ]; then
   fi
 fi
 
+# A branch deleted on GitHub is deleted on GitGud only when nothing can be lost: never main, and only if GitGud's copy
+# of the branch is already part of GitGud's main (merged). Anything else stays on GitGud (and comes back to GitHub).
+# Nothing else in this script deletes or force-pushes anything on GitGud.
 if [ "${EVENT_NAME:-}" = delete ] && [ "${REF_TYPE:-}" = branch ] && [ -n "${DELETED_REF:-}" ]; then
-  echo "Branch $DELETED_REF was deleted on GitHub; deleting it on GitGud."
-  git push "$gg" ":refs/heads/$DELETED_REF" || echo "::warning::Couldn't delete $DELETED_REF on GitGud (protected, or already gone)."
+  if [ "$DELETED_REF" = main ]; then
+    echo "::warning::main was deleted on GitHub. GitGud's main is kept and copied back."
+  elif git fetch -q --no-tags "$gg" "+refs/heads/main:refs/ggcheck/main" "+refs/heads/$DELETED_REF:refs/ggcheck/branch" 2>/dev/null \
+     && git merge-base --is-ancestor refs/ggcheck/branch refs/ggcheck/main; then
+    echo "Branch $DELETED_REF was deleted on GitHub and is merged into main on GitGud; deleting it on GitGud."
+    git push "$gg" ":refs/heads/$DELETED_REF" || echo "::warning::Couldn't delete $DELETED_REF on GitGud (protected, or already gone)."
+  else
+    echo "::warning::Branch $DELETED_REF was deleted on GitHub but isn't merged into main on GitGud (or isn't there). GitGud keeps it, so it comes back to GitHub; delete it on GitGud if you really want it gone."
+  fi
+  git for-each-ref --format='delete %(refname)' refs/ggcheck | git update-ref --stdin
 fi
 
 git for-each-ref --format='delete %(refname)' refs/gh refs/gg refs/ghtags refs/ggtags | git update-ref --stdin
