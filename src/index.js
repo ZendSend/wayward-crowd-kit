@@ -1,5 +1,5 @@
-// Wayward crowd pack kit 0.5.0. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
-const VERSION = '0.5.0'
+// Wayward crowd pack kit 0.5.1. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
+const VERSION = '0.5.1'
 // Runs on the pack owner's own Cloudflare account. It hosts their image pack online
 // (packs/<pack>/pack.json plus flat picture files, the layout the game reads) and lets the
 // owner publish new revisions from a browser with their owner password. No Cloudflare keys
@@ -1042,21 +1042,21 @@ async function cLoad(){cPack=$('cPack').value;if(!cPack){$('cBody').hidden=true;
  await cGrid($('cBad'),by('bad'),it=>B('show',it.id,'Not bad after all')+B('reject',it.id,'Throw out'),'No bad pictures.')
  $('cPeople').innerHTML=cData.people.length?cData.people.map(p=>'<div class="line">'+esc(p.name)+' · '+p.sent+' sent'+(p.blocked?' · <span class="bad">blocked</span> <button class="sub" data-c="unblock" data-p="'+esc(p.id)+'">Unblock</button>':' <button class="sub" data-c="block" data-p="'+esc(p.id)+'">Block</button>')+'</div>').join(''):'Nobody yet.'}
 $('cLoad').onclick=cLoad;$('cPack').onchange=cLoad
-$('cSave').onclick=async()=>{try{await cApi('crowd/'+cPack+'/config',{open:$('cOpen').checked,check:$('cCheck').checked,perDay:+$('cPerDay').value,inboxMax:+$('cMax').value,newNames:+$('cNames').value,wanted:$('cWanted').value.split('\\n').map(x=>x.trim()).filter(Boolean),howTo:$('cHow').value});cSay('Saved.');cLoad()}catch(e){cSay(e.message,true)}}
-$('cPresetFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await cApi('preset/'+cPack,JSON.parse((await f.text()).replace(/^﻿/,'')));cSay('Preset saved next to pack.json.');cLoad()}catch(er){cSay(er.message,true)}e.target.value=''}
-$('cShowAll').onclick=async()=>{const ids=cData.items.filter(i=>i.state==='waiting').map(i=>i.id);if(!ids.length)return;try{await cApi('crowd/'+cPack+'/decide',{do:'show',ids});cSay(ids.length+' let through.');cLoad()}catch(e){cSay(e.message,true)}}
+$('cSave').onclick=async()=>{try{await cApi('crowd/'+cPack+'/config',{open:$('cOpen').checked,check:$('cCheck').checked,perDay:+$('cPerDay').value,inboxMax:+$('cMax').value,newNames:+$('cNames').value,wanted:$('cWanted').value.split('\\n').map(x=>x.trim()).filter(Boolean),howTo:$('cHow').value});await cLoad();cSay('Saved.')}catch(e){cSay(e.message,true)}}
+$('cPresetFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await cApi('preset/'+cPack,JSON.parse((await f.text()).replace(/^﻿/,'')));await cLoad();cSay('Preset saved next to pack.json.')}catch(er){cSay(er.message,true)}e.target.value=''}
+$('cShowAll').onclick=async()=>{const ids=cData.items.filter(i=>i.state==='waiting').map(i=>i.id);if(!ids.length)return;try{await cApi('crowd/'+cPack+'/decide',{do:'show',ids});await cLoad();cSay(ids.length+' let through.')}catch(e){cSay(e.message,true)}}
 $('cWinners').onclick=async()=>{const min=+$('cMin').value||1,best=new Map()
  for(const it of cData.items)if(it.state==='open'&&it.up-it.down>=min){const b=best.get(it.key);if(!b||it.up-it.down>b.up-b.down)best.set(it.key,it)}
  const ids=[...best.values()].map(i=>i.id);if(!ids.length)return cSay('No picture has that many more keeps yet.',true)
  if(!confirm('Add '+ids.length+' pictures to the pack as a new revision?'))return
- try{const j=await cApi('crowd/'+cPack+'/decide',{do:'add',ids});cSay('Revision '+j.revision+' is online: '+j.added+' added'+(j.replaced?', '+j.replaced+' replaced an older picture':'')+'.');cLoad();loadPacks()}catch(e){cSay(e.message,true)}}
+ try{const j=await cApi('crowd/'+cPack+'/decide',{do:'add',ids});await cLoad();cSay('Revision '+j.revision+' is online: '+j.added+' added'+(j.replaced?', '+j.replaced+' replaced an older picture':'')+'.');loadPacks()}catch(e){cSay(e.message,true)}}
 $('cBody').onclick=async e=>{const b=e.target.closest('button[data-c]');if(!b)return;const a=b.dataset.c,card=b.closest('figure')
  if(a==='block'&&!confirm('Block this name? Their pictures that are not in the pack yet are thrown out.'))return
  let body=b.dataset.p?{do:a,person:b.dataset.p}:{do:a,ids:[b.dataset.id]}
  if(a==='bad'){const n=prompt('Why is it bad? The sender sees this note (you can leave it empty).',card&&card.querySelector('[data-f=note]').value||'');if(n===null)return;body.note=n}
  if(a==='edit'){body.note=card.querySelector('[data-f=note]').value;body.prompt=card.querySelector('[data-f=prompt]').value}
  try{const j=await cApi('crowd/'+cPack+'/decide',body)
-  cSay(a==='add'||a==='variant'?(j.added?'Revision '+j.revision+' is online with that picture'+(a==='variant'?' as a new variant.':'.'):'That picture was already in the pack.'):a==='edit'?'Note and prompt saved.':'Done.');cLoad();if(j.added)loadPacks()}catch(er){cSay(er.message,true)}}
+  await cLoad();cSay(a==='add'||a==='variant'?(j.added?'Revision '+j.revision+' is online with that picture'+(a==='variant'?' as a new variant.':'.'):'That picture was already in the pack.'):a==='edit'?'Note and prompt saved.':'Done.');if(j.added)loadPacks()}catch(er){cSay(er.message,true)}}
 cFill()
 runCheck();loadPacks()
 </script>`

@@ -49,6 +49,7 @@ r = await send(me, unique(pics[1], run), who + '__task-serving__outfit-modest__r
 r = await send(me, unique(pics[2], run), who + '__task-greeting__v-' + run); j = await r.json(); t('third picture of the day is taken', r.ok, j.error || '')
 const idC = j.id
 r = await send(me, unique(pics[3], run), who + '__task-taking_order__v-' + run); t('the fourth is over the daily limit', r.status === 429)
+r = await send(me, unique(pics[0], run), keyA); j = await r.json(); t('at the daily limit, re-sending one already sent says already', r.ok && j.already, j.error || '')
 
 r = await owner('crowd/' + pack); j = await r.json()
 t('owner sees the inbox', r.ok && j.items.filter(i => i.state === 'waiting').length >= 3)
