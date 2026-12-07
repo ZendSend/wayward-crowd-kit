@@ -33,7 +33,7 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 
 1. **GitHub-free for pack owners, every OS.** The main route is `docs/OWNER-GUIDE.md`: paste `src/index.js` into Cloudflare's dashboard, in a browser, no install, no GitHub. **No terminal, no script launchers (.bat, .command, .sh) and no install for pack owners, ever** (the owner's rule): everything happens in the browser. The Deploy button (`docs/OWNER-GUIDE-DEPLOY-BUTTON.md`) is the optional GitHub route. A change that needs GitHub, or works on only one OS, is not done.
 2. **`src/index.js` must stay one self-contained file** with no imports and no build step, because pack owners paste it into Cloudflare as it is.
-3. **The kit reaches only its own R2 bucket** (`PICS`). It never sends anything to the Guidepost or anyone else. Keep the README's "It never…" list true.
+3. **The kit reaches only its own R2 bucket** (`PICS`), plus api.cloudflare.com during Quick setup. The **installer** (`installer/`, hosted once by the owner as `wayward-kit-installer`) relays only the calls listed in its `ALLOW` list to api.cloudflare.com; it must never store, log or return a token, and its observability stays off. It never sends anything to the Guidepost or anyone else. Keep the README's "It never…" list true.
 4. **Pack owners' secrets stay theirs.** The Quick setup token is used only for calls to api.cloudflare.com inside that one request, then dropped: never store, log or return it. `OWNER_KEY` lives only as a secret in the pack owner's Worker. Never log it, return it, or put it in a page.
 5. **Plain words, dark pages.** The owner page inside `src/index.js` and every guide picture are dark. Guide screenshots use Cloudflare's dark theme and Boa Hancock's pack as the example.
 6. **Every action is a named hook** (`guidepost.crowd.<action>`), listed in the comment at the top of `src/index.js` and in the README's Hooks section. New ones also go in the Hook Database (see `wayward-guidepost`'s `AGENTS.md`).
@@ -45,6 +45,7 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 | The kit (Worker: owner page, checks, publishing, serving pictures) | `src/index.js` (`VERSION` near the top; routes and their hooks listed in the header comment) |
 | Worker settings for the Deploy button / wrangler | `wrangler.jsonc` (Worker `wayward-crowd-kit`, bucket `wayward-crowd-pictures` bound as `PICS`), `package.json` (`cloudflare.bindings` text shown on the Deploy form) |
 | Bucket setup (public address, CORS, cleanup rule) | `scripts/setup-bucket.mjs` (run as the `build` command), `cors.json` |
+| Hosted installer (page + relay) | `installer/worker.js`, `installer/wrangler.jsonc` (bundles `src/index.js` as text). Deploy: `npx wrangler deploy --config installer/wrangler.jsonc` (owner's OK first: it's live) |
 | Owner guides | `docs/OWNER-GUIDE.md` (main, no GitHub), `docs/OWNER-GUIDE-DEPLOY-BUTTON.md`, pictures in `docs/img/` |
 | One-file dark HTML copy of the guide | `python3 scripts/guide-html.py OUT.html` (pictures inlined) |
 | End-to-end test | `test/kit.test.mjs` |
