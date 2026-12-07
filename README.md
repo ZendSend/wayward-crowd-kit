@@ -1,6 +1,6 @@
 # Wayward crowd pack kit
 
-Host your own Wayward image pack online, **on your own free Cloudflare account**. Nobody else hosts your pictures. Version 0.1.0 does pack hosting and publishing; the crowd features (gallery, helpers, votes) come next.
+Host your own Wayward image pack online, **on your own free Cloudflare account**. Nobody else hosts your pictures. Version 0.4.0 does pack hosting and publishing, serves the pack itself, and sets itself up from one pasted token (the [kit installer](https://wayward-kit-installer.imagepack.workers.dev)). The crowd features (inbox, voting gallery, pack presets) come next, in 0.5.0.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ZendSend/wayward-crowd-kit)
 
@@ -14,7 +14,7 @@ Pressing Deploy does exactly these things, all on **your** accounts. Each can be
 | 2 | Cloudflare's GitHub app reads that one copy to build it | Your GitHub | Cloudflare Workers and Pages | GitHub › Settings › Applications |
 | 3 | The Worker (this kit's small program) | Your Cloudflare | `wayward-crowd-kit` | Workers & Pages › the Worker › Settings › Delete |
 | 4 | An R2 bucket for your pictures, with: 4a a free public address (r2.dev), 4b a read-only CORS rule so the game may read it, 4c a rule deleting unfinished uploads after 30 days | Your Cloudflare | `wayward-crowd-pictures` | R2 › the bucket › Settings › Delete |
-| 5 | Your owner password, stored as a secret | Your Worker's settings | `OWNER_KEY` | Goes with the Worker |
+| 5 | Your owner key: quick setup makes it, or the kit page makes it after you type the claim code the kit put in your bucket (`kit-claim-code.txt`). Only a hash of it is kept, in `kit-owner.json`. An `OWNER_KEY` secret still works instead | Your bucket, or your Worker's settings | `kit-owner.json` or `OWNER_KEY` | Goes with the bucket or the Worker |
 | 6 | An R2 subscription, if your account doesn't have one: card on file, $0 within the free 10 GB | Your Cloudflare billing | R2 | Billing › Subscriptions |
 
 Steps 4a to 4c run in the deploy command, which Cloudflare shows you pre-filled before you press Deploy:
