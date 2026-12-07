@@ -1,6 +1,6 @@
 # Wayward crowd pack kit
 
-Host your own Wayward image pack online, **on your own free Cloudflare account**. Nobody else hosts your pictures. Version 0.5.0 does pack hosting and publishing, serves the pack itself, and sets itself up from one pasted token (the [kit installer](https://wayward-kit-installer.imagepack.workers.dev)). It also takes crowd pictures: other players draw for your pack with its preset, everyone votes in a public gallery, and you add the winners with one click.
+Host your own Wayward image pack online, **on your own free Cloudflare account**. Nobody else hosts your pictures. Version 0.5.1 does pack hosting and publishing, serves the pack itself, and sets itself up from one pasted token (the [kit installer](https://wayward-kit-installer.imagepack.workers.dev)). It also takes crowd pictures: other players draw for your pack with its preset, everyone votes in a public gallery, and you add the winners with one click.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ZendSend/wayward-crowd-kit)
 
