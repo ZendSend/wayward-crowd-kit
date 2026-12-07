@@ -12,7 +12,7 @@ const pack = pj.folder, who = pj.wife.id
 const pics = readdirSync(DIR).filter(f => /\.webp$/.test(f)).map(f => readFileSync(join(DIR, f)))
 const unique = (buf, n) => { const b = Buffer.concat([buf, Buffer.from([n & 255, (n >> 8) & 255])]); return b } // RIFF readers ignore the tail
 const owner = (path, body) => fetch(KIT + '/api/owner/' + path, body === undefined ? { headers: { Authorization: 'Bearer ' + KEY } } : { method: 'POST', headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-const send = (contrib, buf, key, prompt, ip = '10.0.0.1') => { const f = new FormData(); f.set('picture', new Blob([buf], { type: 'image/webp' }), 'p.webp'); f.set('key', key); if (prompt) f.set('prompt', prompt); return fetch(KIT + '/api/crowd/' + pack + '/send', { method: 'POST', headers: { Authorization: 'Crowd ' + contrib, 'CF-Connecting-IP': ip }, body: f }) }
+const send = (contrib, buf, key, prompt, ip = '10.3.' + (run % 250) + '.' + (run % 7)) => { const f = new FormData(); f.set('picture', new Blob([buf], { type: 'image/webp' }), 'p.webp'); f.set('key', key); if (prompt) f.set('prompt', prompt); return fetch(KIT + '/api/crowd/' + pack + '/send', { method: 'POST', headers: { Authorization: 'Crowd ' + contrib, 'CF-Connecting-IP': ip }, body: f }) }
 const vote = (id, v, ip) => fetch(KIT + '/api/crowd/' + pack + '/vote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ id, vote: v }) })
 const run = Date.now() % 60000
 
