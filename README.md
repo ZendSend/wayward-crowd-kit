@@ -1,6 +1,6 @@
 # Wayward crowd pack kit
 
-Host your own Wayward image pack online, **on your own free Cloudflare account**. Nobody else hosts your pictures. Version 0.1.0 does pack hosting and publishing; the crowd features (gallery, helpers, votes) come next.
+Host your own Wayward image pack online, **on your own free Cloudflare account**. Nobody else hosts your pictures. Version 0.5.0 does pack hosting and publishing, plus crowd pictures: other players draw for your pack with its preset, everyone votes in a public gallery, and you add the winners with one click.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ZendSend/wayward-crowd-kit)
 
@@ -38,7 +38,7 @@ Delete the Worker (step 3), the bucket (step 4), and the GitHub copy (step 1). P
 
 ## Hooks
 
-`guidepost.crowd.ownerPage` (GET /), `guidepost.crowd.health` (GET /api/health), `guidepost.crowd.checkKit` (GET /api/check), `guidepost.crowd.packs` (GET /api/packs), `guidepost.crowd.ownerPublish` (POST /api/owner/publish/start, PUT …/file/<name>, POST …/finish), `guidepost.crowd.claimOwnerKey` (POST /api/claim, needs the claim code from the bucket), `guidepost.crowd.changeOwnerKey` (POST /api/owner/new-key), `guidepost.crowd.publicBase` (POST /api/owner/public-base), `guidepost.crowd.servePack` (GET /packs/…). All reach only this kit's own R2 bucket. Made by ExTendZone.
+`guidepost.crowd.ownerPage` (GET /), `guidepost.crowd.health` (GET /api/health), `guidepost.crowd.checkKit` (GET /api/check), `guidepost.crowd.packs` (GET /api/packs), `guidepost.crowd.ownerPublish` (POST /api/owner/publish/start, PUT …/file/<name>, POST …/finish), `guidepost.crowd.claimOwnerKey` (POST /api/claim, needs the claim code from the bucket), `guidepost.crowd.changeOwnerKey` (POST /api/owner/new-key), `guidepost.crowd.publicBase` (POST /api/owner/public-base), `guidepost.crowd.servePack` (GET /packs/…), and the crowd hooks: `guidepost.crowd.gallery` (GET /crowd/<pack>), `guidepost.crowd.info` (GET /api/crowd/<pack>), `guidepost.crowd.join` (POST …/join), `guidepost.crowd.send` (POST …/send), `guidepost.crowd.picture` (GET /crowd/<pack>/pic/<id>), `guidepost.crowd.vote` (POST …/vote), `guidepost.crowd.ownerInbox` (GET /api/owner/crowd/<pack>), `guidepost.crowd.setCrowd` (POST …/config), `guidepost.crowd.decide` (POST …/decide), `guidepost.crowd.savePreset` (POST /api/owner/preset/<pack>). All reach only this kit's own R2 bucket. Made by ExTendZone.
 
 ## For maintainers: AI handoff
 

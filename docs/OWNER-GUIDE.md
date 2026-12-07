@@ -160,6 +160,20 @@ Change pictures or pack.json in your folder, open your kit page, pick the folder
 
 ![Update: revision 2, 0 pictures re-sent](img/5-update.jpg)
 
+## Crowd pictures: let other players draw for your pack (optional)
+
+Nobody's graphics card is used but the drawer's own. Players draw on their PCs with your pack's **preset**, send pictures in, everyone votes, and you pick what goes in.
+
+1. **Make a preset.** In the game: **Mods › Picture Review › Crowd packs › Make a preset**. Pick the workflow and prompt pack you drew Boa Hancock with, add each LoRA's download page, press **Download preset.json**. Put `preset.json` next to `pack.json` in your pack folder and publish again (or press **Upload preset.json** on your kit page). Your pack.json gets one extra line, `"preset": "preset.json"`; the game ignores it.
+2. **Open the pack.** Kit page › **4. Crowd** › pick the pack › tick **Take pictures from other people** › Save. Leave **I check each new picture** ticked: then nothing shows until you press **Let through**.
+3. **Share the gallery link** shown there (`…/crowd/<your pack>`). It tells players how to help: in the game, **Picture Review › Crowd packs**, paste your pack link, **Load the preset**, draw, then **Send to pack**.
+4. **Pick the winners.** In **4. Crowd**: **Add to pack** under one picture, or **Add the winners** (each picture key's best one, when it has enough more keeps than discards). Each add is a new revision; players get it from the same link, and the drawer's name goes in the pack's credits. Crowd pictures stay in the pack when you publish your folder again.
+
+![The public gallery: keep or discard](img/c1-gallery.png)
+![Your crowd box: waiting pictures, votes, people](img/c2-owner-crowd.png)
+
+**What stops abuse:** only WebP, PNG or JPEG up to 1.9 MB; only picture keys of your pack's character; a daily limit per name (you set it) and per connection; a cap on pictures waiting; your check before anything shows; **Block** throws out everything of that name not yet in the pack; one vote per connection per picture. The inbox sits in a bucket folder with a random name, so your bucket's public address can't show it. Your owner key is never sent to players.
+
 ## Your owner key
 
 - **Change it:** kit page › **Your owner key** › **Change my owner key**. You get a new key once; the old one stops working.
