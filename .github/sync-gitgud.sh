@@ -80,7 +80,8 @@ for b in $(git for-each-ref --format='%(refname)' refs/gh refs/gg | sed -E 's#^r
   if [ "$h" = "$g" ]; then continue
   # A merged branch that is gone from GitHub isn't copied back: it was just deleted there (often while this run
   # was already going), and its work is in main. It stays on GitGud.
-  elif [ -z "$h" ] && [ "$b" != main ] && git merge-base --is-ancestor "$g" refs/gg/main 2>/dev/null; then
+  # GitHub's main counts too: right after a merge, GitGud's main doesn't have the merge yet (this run copies it).
+  elif [ -z "$h" ] && [ "$b" != main ] && { git merge-base --is-ancestor "$g" refs/gg/main 2>/dev/null || git merge-base --is-ancestor "$g" refs/gh/main 2>/dev/null; }; then
     echo "Merged and deleted on GitHub, left on GitGud only: $b"
   elif [ -z "$h" ]; then echo "New on GitGud: $b"; to_gh+=("refs/gg/$b:refs/heads/$b")
   # The branch this delete run is about can still show on GitHub for a moment; don't copy it back to GitGud.
