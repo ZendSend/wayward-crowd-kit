@@ -1,5 +1,5 @@
-// Wayward crowd pack kit 0.3.0. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
-const VERSION = '0.3.0'
+// Wayward crowd pack kit 0.4.0. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
+const VERSION = '0.4.0'
 // Runs on the pack owner's own Cloudflare account. It hosts their image pack online
 // (packs/<pack>/pack.json plus flat picture files, the layout the game reads) and lets the
 // owner publish new revisions from a browser with their owner password. No Cloudflare keys
@@ -13,6 +13,7 @@ const VERSION = '0.3.0'
 //   POST /api/owner/publish/start          owner: list files, get the ones needed   guidepost.crowd.ownerPublish
 //   PUT  /api/owner/publish/<id>/file/<n>  owner: send one picture
 //   POST /api/owner/publish/<id>/finish    owner: write pack.json, raise revision
+//   POST /api/quick-setup                  bucket + PICS link + owner key from a one-time token  guidepost.crowd.quickSetup
 //   POST /api/claim                        first owner key; needs the bucket's claim code  guidepost.crowd.claimOwnerKey
 //   POST /api/owner/new-key                owner: change the owner key               guidepost.crowd.changeOwnerKey
 //   POST /api/owner/public-base            owner: save the bucket's public address   guidepost.crowd.publicBase
@@ -117,6 +118,66 @@ async function claimOwnerKey(req, env) {
   return json({ ok: true, key })
 }
 
+// Quick setup: the owner makes a one-time Cloudflare token (prefilled link: R2 edit + Workers Scripts edit) and pastes it
+// on this page. This Worker then, on the owner's own account only, makes the picture bucket, links it as PICS, and makes
+// the owner key. The token is used for these calls only: never stored, logged or sent anywhere but api.cloudflare.com.
+// Holding a token for the account that runs this very Worker (name + workers.dev subdomain match) proves ownership,
+// so no claim code is needed on this route.
+const CF_API = 'https://api.cloudflare.com/client/v4'
+async function cfApi(env, token, path, opt = {}) {
+  const r = await fetch((env.CF_API_BASE || CF_API) + path, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } })
+  const j = await r.json().catch(() => ({}))
+  return { ok: r.ok && j.success !== false, status: r.status, j, err: (j.errors || []).map(e => e.message).join('; ') || ('HTTP ' + r.status) }
+}
+async function findThisWorker(env, token, host) {
+  const [worker, sub] = String(host || '').split('.')
+  if (!host.endsWith('.workers.dev') || !worker || !sub) return { error: 'Quick setup works on the kit\'s workers.dev address. Open the kit there.' }
+  const acc = await cfApi(env, token, '/accounts?per_page=50')
+  if (!acc.ok) return { error: 'Cloudflare didn\'t accept the token (' + acc.err + '). Make it again with the link, and copy all of it.' }
+  for (const a of acc.j.result || []) {
+    const sd = await cfApi(env, token, `/accounts/${a.id}/workers/subdomain`)
+    if (sd.ok && sd.j.result && sd.j.result.subdomain === sub) return { account: a.id, worker }
+  }
+  return { error: 'That token is for a different Cloudflare account than this kit. Log in to the account this kit runs on and make the token there.' }
+}
+async function quickSetup(req, env, host) {
+  let body = {}
+  try { body = await req.json() } catch {}
+  const token = String(body.token || '').trim()
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) return fail(400, 'Paste the whole token (a long line of letters and numbers).')
+  const me = await findThisWorker(env, token, host)
+  if (me.error) return fail(403, me.error)
+  const base = `/accounts/${me.account}`
+  const steps = []
+  if (!env.PICS) {
+    // 1. bucket (reuse it if the owner ran this before)
+    const bucket = (me.worker + '-pics').slice(0, 63)
+    const mk = await cfApi(env, token, `${base}/r2/buckets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: bucket }) })
+    if (!mk.ok && !/already exists|10004/i.test(mk.err + JSON.stringify(mk.j.errors || ''))) {
+      if (/10042|enable R2|not enabled/i.test(mk.err)) return fail(409, 'R2 isn\'t turned on yet. Turn it on (free, $0 checkout), then press Quick setup again.')
+      return fail(502, 'Couldn\'t make the picture bucket: ' + mk.err)
+    }
+    steps.push(mk.ok ? 'Made the picture bucket ' + bucket + '.' : 'Picture bucket ' + bucket + ' was already there.')
+    // 2. link it to this Worker as PICS, keeping every binding it already has
+    const cur = await cfApi(env, token, `${base}/workers/scripts/${me.worker}/settings`)
+    if (!cur.ok) return fail(502, 'Couldn\'t read this Worker\'s settings: ' + cur.err)
+    const keep = ((cur.j.result && cur.j.result.bindings) || []).filter(b => b.name !== 'PICS').map(b => ({ type: 'inherit', name: b.name }))
+    const form = new FormData()
+    form.append('settings', new Blob([JSON.stringify({ bindings: [...keep, { type: 'r2_bucket', name: 'PICS', bucket_name: bucket }] })], { type: 'application/json' }))
+    const link = await cfApi(env, token, `${base}/workers/scripts/${me.worker}/settings`, { method: 'PATCH', body: form })
+    if (!link.ok) return fail(502, 'Couldn\'t link the bucket to this Worker: ' + link.err)
+    steps.push('Linked it to this kit as PICS.')
+    return json({ ok: true, steps, next: 'key' })  // the Worker restarts with PICS; the page calls again for the key
+  }
+  // 3. owner key (needs PICS, so it runs on the restarted Worker)
+  if (hasSecret(env) || await claimedSha(env)) return json({ ok: true, steps: ['This kit already has an owner key.'], next: 'done' })
+  const key = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 28)
+  const put = await env.PICS.put(OWNER_FILE, JSON.stringify({ sha256: await sha256Hex(new TextEncoder().encode(key)), at: new Date().toISOString() }), { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'application/json', cacheControl: 'no-cache' } })
+  if (!put) return json({ ok: true, steps: ['This kit already has an owner key.'], next: 'done' })
+  await env.PICS.delete(CLAIM_FILE).catch(() => {})
+  return json({ ok: true, steps: ['Made your owner key.'], key, next: 'done' })
+}
+
 async function kitInfo(env) { return env.PICS ? ((await readJson(env, 'kit-info.json')) || {}) : {} }
 
 async function health(env, origin) {
@@ -147,14 +208,14 @@ async function check(env, host, origin) {
     settings: dash + 'workers/services/view/' + worker + '/production/settings',
     r2: dash + 'r2/overview',
   }
-  lines.push({ id: 'owner-key', ok: h.ownerKeySet, text: h.ownerKeySet ? 'Owner key is set.' : 'No owner key yet.', fix: 'Press Make my owner key at the top of this page. (Or set your own: Settings link › + Add variable › Secret, name OWNER_KEY, Deploy.)', link: links.settings, linkText: 'Open this Worker\'s Settings' })
+  lines.push({ id: 'owner-key', ok: h.ownerKeySet, text: h.ownerKeySet ? 'Owner key is set.' : 'No owner key yet.', fix: 'Use Quick setup at the top of this page (or, by hand, the claim code box under it). Or set your own: Settings link › + Add variable › Secret, name OWNER_KEY, Deploy.', link: links.settings, linkText: 'Open this Worker\'s Settings' })
   let canWrite = false
   try {
     await env.PICS.put('kit-check.txt', 'wayward crowd kit check ' + new Date().toISOString(), { httpMetadata: { contentType: 'text/plain', cacheControl: 'no-cache' } })
     const back = await env.PICS.get('kit-check.txt')
     canWrite = !!back
   } catch (e) { /* reported below */ }
-  lines.push({ id: 'storage', ok: canWrite, text: canWrite ? 'Picture storage works (wrote and read a test file).' : 'The Worker cannot write to its picture storage.', fix: 'Turn on R2 first (R2 › Add R2 subscription, free up to 10 GB) and create a bucket. Then in this Worker: Settings › Bindings › + Add binding › R2 bucket, Variable name PICS, pick your bucket, Deploy.', link: links.r2, linkText: 'Open R2' })
+  lines.push({ id: 'storage', ok: canWrite, text: canWrite ? 'Picture storage works (wrote and read a test file).' : 'The Worker cannot write to its picture storage.', fix: 'Turn on R2 first (R2 › Add R2 subscription, free up to 10 GB), then use Quick setup at the top of this page. By hand instead: create a bucket, then in this Worker: Settings › Bindings › + Add binding › R2 bucket, Variable name PICS, pick your bucket, Deploy.', link: links.r2, linkText: 'Open R2' })
   const base = h.publicBase
   if (!base) {
     lines.push({ id: 'public', ok: true, text: 'Players load pictures through this kit (works now, 100,000 loads a day free).', fix: '' })
@@ -276,6 +337,7 @@ export default {
       if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/packs/')) return servePackFile(req, env, p)
       if (req.method === 'GET' && p === '/api/packs') return json((await readJson(env, 'packs/index.json')) || { packs: {} })
       if (req.method === 'POST' && p === '/api/claim') return claimOwnerKey(req, env)
+      if (req.method === 'POST' && p === '/api/quick-setup') return quickSetup(req, env, url.hostname)
       if (p.startsWith('/api/owner/')) {
         const a = await ownerOk(req, env)
         if (a === 'no-key') return fail(401, 'This kit has no owner key yet. Press Make my owner key at the top of this page.')
@@ -306,7 +368,7 @@ export default {
 const OWNER_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wayward crowd pack kit</title>
 <style>[hidden]{display:none!important}
-a{color:var(--accent)}a:visited{color:#c9925a}a:hover{color:#f0c088}
+a{color:var(--accent)}summary{cursor:pointer;color:var(--text)}.steps{margin:6px 0 8px;padding-left:20px}.steps li{margin:3px 0}a:visited{color:#c9925a}a:hover{color:#f0c088}
 :root{--bg:#17151a;--panel:#211e25;--panel2:#2a2630;--line:#3a3541;--text:#ebe7ef;--dim:#a39cab;--accent:#e0a458;--ok:#7fd1a8;--bad:#e06b6b}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
 main{max-width:900px;margin:0 auto;padding:18px 20px}h1{font-size:21px;margin:0 0 2px}h1 span{color:var(--accent)}
@@ -322,12 +384,20 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <main>
 <h1>Wayward <span>crowd pack kit</span></h1>
 <div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
-<div class="box" id="claimBox" hidden><h2>First: make your owner key</h2>
+<div class="box" id="quickBox" hidden><h2>Quick setup</h2>
+<div class="dim">One paste, and the kit does the rest: makes your picture storage, links it, and makes your owner key. All in this page, on your own account.</div>
+<ol class="dim steps"><li><a href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=Wayward%20kit%20setup%20%28delete%20after%29" target="_blank" rel="noopener">Make a setup token ↗</a> (opens Cloudflare, already filled in) › <b>Continue to summary</b> › <b>Create Token</b> › <b>Copy</b>.</li>
+<li>Paste it here and press <b>Set up my kit</b>.</li>
+<li>Afterwards, delete the token: <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens ↗</a> › <b>Wayward kit setup</b> › ⋯ › <b>Delete</b>. The kit never keeps it.</li></ol>
+<div class="row"><input type="password" id="qsToken" placeholder="Paste the setup token" autocomplete="off"><button id="qsGo">Set up my kit</button></div>
+<div id="qsMsg" class="dim"></div>
+<div class="row" id="qsKeyRow" hidden><input type="text" id="qsKey" readonly><button class="sub" id="qsCopy">Copy</button></div></div>
+<details class="box" id="claimBox" hidden><summary><b>Or by hand: make your owner key with the claim code</b></summary>
 <div class="dim">Your kit needs a key so only you can publish. To prove it's your kit, type the <b>claim code</b>: <a data-cf="r2" target="_blank">Open R2 ↗</a> › your bucket › <code style="word-break:normal;white-space:nowrap">kit-claim-code.txt</code> › Download, and open it. Then press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager).</div>
 <div class="row"><input type="text" id="claimCode" placeholder="Claim code, like ABCD-EFGH-JKMN-PQRS" autocomplete="off"></div>
 <div class="row"><button id="claim">Make my owner key</button></div>
 <div class="row" id="keyRow" hidden><input type="text" id="newKey" readonly><button class="sub" id="copyKey">Copy</button></div>
-<div id="claimMsg" class="dim"></div></div>
+<div id="claimMsg" class="dim"></div></details>
 <div class="box"><h2>1. Check my kit</h2><div id="check" class="dim">Checking…</div>
 <div class="row" id="baseRow" hidden><input type="text" id="base" placeholder="https://pub-….r2.dev"><button class="sub" id="saveBase">Save public address</button></div></div>
 <div class="box"><h2>2. Publish a pack</h2>
@@ -358,7 +428,7 @@ const CF='https://dash.cloudflare.com/?to=/:account/',CFL={r2:CF+'r2/overview',s
 function cfLinks(){document.querySelectorAll('a[data-cf]').forEach(a=>{a.href=CFL[a.dataset.cf];a.rel='noopener'})}
 addEventListener('DOMContentLoaded',cfLinks)
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
-async function runCheck(){const r=await (await fetch('/api/check')).json();$('claimBox').hidden=!!r.ownerKeySet;$('ver').textContent=r.version
+async function runCheck(){const r=await (await fetch('/api/check')).json();$('claimBox').hidden=!!r.ownerKeySet;$('quickBox').hidden=!!r.ownerKeySet;$('ver').textContent=r.version
  $('check').innerHTML=r.lines.map(l=>'<div class="line">'+(l.tip?'<small>'+esc(l.text)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText)+' ↗</a>':'')+'</small>':'<span class="'+(l.ok?'ok':'bad')+'">'+(l.ok?'✓ ':'✗ ')+esc(l.text)+'</span>')+(l.ok||l.tip?'':'<small>Fix: '+esc(l.fix)+(l.link?' <a target="_blank" rel="noopener" href="'+esc(l.link)+'">'+esc(l.linkText||'Open')+' ↗</a>':'')+'</small>')+'</div>').join('')+(r.setup?'<div class="line"><small>Deploy setup steps: '+r.setup.map(s=>(s.ok?'✓ ':'✗ ')+esc(s.name)).join(' · ')+'</small></div>':'')
  $('baseRow').hidden=!!r.publicBase}
 async function loadPacks(){const r=await (await fetch('/api/packs')).json();const c=await (await fetch('/api/health')).json();const k=Object.entries(r.packs||{})
@@ -399,6 +469,17 @@ $('go').onclick=async()=>{$('go').disabled=true;const q=+document.querySelector(
   $('bar').style.width='100%';$('msg').innerHTML='<span class="ok">✓ Revision '+j.revision+' is online ('+j.pictures+' pictures, '+j.newPictures+' new).</span>'+(j.url?' Players paste this into Image packs › Online URL:<br><code>'+esc(j.url)+'</code>':'');loadPacks()
  }catch(e){$('msg').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}finally{$('go').disabled=false}}
 try{const k=localStorage.getItem('wayward-kit-owner-key');if(k)$('pw').value=k}catch(e){}
+$('qsGo').onclick=async()=>{const t=$('qsToken').value.trim();if(!t){$('qsMsg').textContent='Paste the setup token first.';return}
+ $('qsGo').disabled=true;const done=[];const show=x=>{$('qsMsg').innerHTML=done.map(d=>'<span class="ok">✓ '+esc(d)+'</span>').join('<br>')+(x?'<br>'+x:'')}
+ show('Working…');try{for(let i=0;i<20;i++){const r=await fetch('/api/quick-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});const j=await r.json()
+  if(!r.ok){show('<span class="bad">'+esc(j.error||'Something went wrong.')+'</span>');return}
+  (j.steps||[]).forEach(s=>{if(!done.includes(s))done.push(s)})
+  if(j.key){$('qsKey').value=j.key;$('qsKeyRow').hidden=false;$('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}}
+  if(j.next==='done'){$('qsToken').value='';show(j.key?'<b>That&#39;s your owner key above: copy it into your password manager now. It is not shown again.</b> Now delete the setup token (step 3).':'All set. Now delete the setup token (step 3).');runCheck();return}
+  show('Starting your kit with its storage… (a few seconds)');await new Promise(z=>setTimeout(z,3000))}
+  show('<span class="bad">Your kit is taking long to restart. Press Set up my kit again in a minute.</span>')}
+ catch(e){show('<span class="bad">'+esc(e.message)+'</span>')}finally{$('qsGo').disabled=false}}
+$('qsCopy').onclick=()=>{$('qsKey').select();navigator.clipboard&&navigator.clipboard.writeText($('qsKey').value)}
 $('claim').onclick=async()=>{$('claim').disabled=true;const r=await fetch('/api/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('claimCode').value})});const j=await r.json()
  if(!r.ok){$('claimMsg').textContent=j.error||'Could not make a key.';$('claim').disabled=false;return}
  $('newKey').value=j.key;$('keyRow').hidden=false;$('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}

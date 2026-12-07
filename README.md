@@ -38,7 +38,7 @@ Delete the Worker (step 3), the bucket (step 4), and the GitHub copy (step 1). P
 
 ## Hooks
 
-`guidepost.crowd.ownerPage` (GET /), `guidepost.crowd.health` (GET /api/health), `guidepost.crowd.checkKit` (GET /api/check), `guidepost.crowd.packs` (GET /api/packs), `guidepost.crowd.ownerPublish` (POST /api/owner/publish/start, PUT …/file/<name>, POST …/finish), `guidepost.crowd.claimOwnerKey` (POST /api/claim, needs the claim code from the bucket), `guidepost.crowd.changeOwnerKey` (POST /api/owner/new-key), `guidepost.crowd.publicBase` (POST /api/owner/public-base), `guidepost.crowd.servePack` (GET /packs/…). All reach only this kit's own R2 bucket. Made by ExTendZone.
+`guidepost.crowd.ownerPage` (GET /), `guidepost.crowd.health` (GET /api/health), `guidepost.crowd.checkKit` (GET /api/check), `guidepost.crowd.packs` (GET /api/packs), `guidepost.crowd.ownerPublish` (POST /api/owner/publish/start, PUT …/file/<name>, POST …/finish), `guidepost.crowd.quickSetup` (POST /api/quick-setup: with a one-time token the owner makes, creates the bucket, links it as PICS and makes the owner key; the token is only sent to api.cloudflare.com and never kept), `guidepost.crowd.claimOwnerKey` (POST /api/claim, needs the claim code from the bucket), `guidepost.crowd.changeOwnerKey` (POST /api/owner/new-key), `guidepost.crowd.publicBase` (POST /api/owner/public-base), `guidepost.crowd.servePack` (GET /packs/…). All reach only this kit's own R2 bucket. Made by ExTendZone.
 
 ## For maintainers: AI handoff
 
