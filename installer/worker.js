@@ -9,7 +9,14 @@
 //   - has observability (logs) turned off in its wrangler config.
 // Hooks: guidepost.crowd.installerPage (GET /), guidepost.crowd.installerKit (GET /kit.js),
 //        guidepost.crowd.installerRelay (/cf/...).
-import KIT_CODE from '../src/index.js'
+// The kit code it installs: always the latest src/index.js from the kit's main copy on GitGud.
+// One self-contained file, so the kit's maker can paste this into a Cloudflare Worker (Edit code) to host it.
+const KIT_URL = 'https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js'
+async function kitCode(env) {
+  const r = await fetch(env.KIT_URL || KIT_URL, { cf: { cacheTtl: 300, cacheEverything: true } })
+  const t = r.ok ? await r.text() : ''
+  return t.startsWith('// Wayward crowd pack kit') ? t : null
+}
 
 const CF_API = 'https://api.cloudflare.com/client/v4'
 const ID = '[0-9a-f]{32}'
@@ -45,7 +52,7 @@ export default {
     const p = url.pathname
     // Same-origin only: the page and the relay live on this Worker, so no CORS headers are sent at all.
     if (p.startsWith('/cf/')) return relay(req, env, p.slice(3), url.search)
-    if (req.method === 'GET' && p === '/kit.js') return new Response(KIT_CODE, { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SEC } })
+    if (req.method === 'GET' && p === '/kit.js') { const k = await kitCode(env); return k ? new Response(k, { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SEC } }) : new Response('The kit code is not reachable right now. Try again in a minute.', { status: 502, headers: SEC }) }
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' https://*.workers.dev; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...SEC } })
     return new Response('Nothing here.', { status: 404, headers: SEC })
   },
@@ -120,7 +127,7 @@ $('go').onclick=async()=>{const name=$('name').value.trim().toLowerCase();T=$('t
   if(ex.ok){const isKit=await fetch(kitUrl+'/api/health').then(r=>r.json()).then(j=>j.kit==='wayward-crowd-kit').catch(()=>false)
    if(!isKit)stop('You already have a Worker named '+name+' that isn\\'t a kit. Pick another name.')
    log('Found your kit '+name+': updating its code.','wait')}
-  const code=await (await fetch('/kit.js')).text()
+  const kr=await fetch('/kit.js');if(!kr.ok)stop('Couldn\\'t get the kit code right now. Try again in a minute.');const code=await kr.text()
   const fd=new FormData()
   fd.append('metadata',new Blob([JSON.stringify({main_module:'index.js',compatibility_date:'2026-11-01',bindings:[{type:'r2_bucket',name:'PICS',bucket_name:bucket}],observability:{enabled:false}})],{type:'application/json'}))
   fd.append('index.js',new Blob([code],{type:'application/javascript+module'}),'index.js')
