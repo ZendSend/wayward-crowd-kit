@@ -6,7 +6,25 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 
 **You need:** an email address, a card on file at Cloudflare (R2 asks for one, but it's **$0** up to 10 GB a month), and your pack folder with its `pack.json`.
 
-**Time:** about 10 minutes, once (plus checking your email). After that, updating is: pick folder › Publish.
+**Time:** about 5 minutes, once (plus checking your email). After that, updating is: pick folder › Publish.
+
+## The easy way: the installer (about 5 minutes)
+
+1. [Sign up](https://dash.cloudflare.com/sign-up) or [log in](https://dash.cloudflare.com/login) to Cloudflare (see step 1 below if you're new).
+2. Turn on R2: [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › **Add R2 subscription** ($0).
+3. Open the **[kit installer](https://wayward-kit-installer.imagepack.workers.dev)**.
+4. Press **Make a setup token** there › **Continue to summary** › **Create Token** › **Copy**.
+5. Type a name for your kit (like `hancock-kit`), paste the token, press **Set up my kit**. It makes your picture storage, puts the kit on your account, turns on its address and makes your **owner key**, and shows each step with a ✓.
+6. Save the owner key (shown once), then delete the token: [API Tokens](https://dash.cloudflare.com/profile/api-tokens) › *Wayward kit setup* › ⋯ › **Delete**.
+7. Open your kit with the link it shows and **publish your pack** (step 6 below).
+
+![The installer, done: every step ticked and the owner key shown](img/i1-installer.jpg)
+
+*How the token is used:* Cloudflare doesn't accept calls straight from web pages, so the installer passes each setup call on to Cloudflare for you. It only passes on the few calls setup needs, keeps nothing and logs nothing; its code is public in this repo (`installer/worker.js`). To update your kit's code later, run the installer again with the same name: your pictures and key stay.
+
+## Without the installer
+
+The same result, done in Cloudflare's dashboard yourself:
 
 | Step | What | Link |
 |---|---|---|

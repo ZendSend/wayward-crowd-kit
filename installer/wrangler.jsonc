@@ -1,0 +1,11 @@
+// The kit installer (by ExTendZone): one page + a strict relay to api.cloudflare.com. Hosted once, by the kit's maker.
+// Deploy from the repo root: npx wrangler deploy --config installer/wrangler.jsonc
+{
+  "name": "wayward-kit-installer",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  // ship the kit's own src/index.js as text, so the installer always installs the kit code from this commit
+  "rules": [{ "type": "Text", "globs": ["**/src/index.js"], "fallthrough": false }],
+  // no logs: tokens pass through this Worker
+  "observability": { "enabled": false }
+}
