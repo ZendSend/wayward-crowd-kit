@@ -386,9 +386,9 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
 <div class="box" id="quickBox" hidden><h2>Quick setup</h2>
 <div class="dim">One paste, and the kit does the rest: makes your picture storage, links it, and makes your owner key. All in this page, on your own account.</div>
-<ol class="dim steps"><li><a href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Wayward%20kit%20setup%20%28delete%20after%29" target="_blank" rel="noopener">Make a setup token ↗</a> (opens Cloudflare, already filled in) › <b>Continue to summary</b> › <b>Create Token</b> › <b>Copy</b>.</li>
+<ol class="dim steps"><li><a href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Wayward%20kit%20setup%20%28delete%20after%29" target="_blank" rel="noopener">Make a setup token ↗</a> (opens Cloudflare, already filled in) › <b>Continue to summary</b> › <b>Create Token</b> › <b>Copy</b>. Before that, under <b>TTL</b>, set the <b>End Date</b> to tomorrow so the token switches itself off.</li>
 <li>Paste it here and press <b>Set up my kit</b>.</li>
-<li>Afterwards, delete the token: <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens ↗</a> › <b>Wayward kit setup</b> › ⋯ › <b>Delete</b>. The kit never keeps it.</li></ol>
+<li>No end date set? Delete the token afterwards: <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens ↗</a> › <b>Wayward kit setup</b> › ⋯ › <b>Delete</b>. The kit never keeps it.</li></ol>
 <div class="row"><input type="password" id="qsToken" placeholder="Paste the setup token" autocomplete="off"><button id="qsGo">Set up my kit</button></div>
 <div id="qsMsg" class="dim"></div>
 <div class="row" id="qsKeyRow" hidden><input type="text" id="qsKey" readonly><button class="sub" id="qsCopy">Copy</button></div></div>
@@ -475,7 +475,7 @@ $('qsGo').onclick=async()=>{const t=$('qsToken').value.trim();if(!t){$('qsMsg').
   if(!r.ok){show('<span class="bad">'+esc(j.error||'Something went wrong.')+'</span>');return}
   (j.steps||[]).forEach(s=>{if(!done.includes(s))done.push(s)})
   if(j.key){$('qsKey').value=j.key;$('qsKeyRow').hidden=false;$('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}}
-  if(j.next==='done'){$('qsToken').value='';show(j.key?'<b>That&#39;s your owner key above: copy it into your password manager now. It is not shown again.</b> Now delete the setup token (step 3).':'All set. Now delete the setup token (step 3).');runCheck();return}
+  if(j.next==='done'){$('qsToken').value='';show(j.key?'<b>That&#39;s your owner key above: copy it into your password manager now. It is not shown again.</b> The setup token switches itself off tomorrow if you set an end date; otherwise delete it (step 3).':'All set. The setup token switches itself off tomorrow if you set an end date; otherwise delete it (step 3).');runCheck();return}
   show('Starting your kit with its storage… (a few seconds)');await new Promise(z=>setTimeout(z,3000))}
   show('<span class="bad">Your kit is taking long to restart. Press Set up my kit again in a minute.</span>')}
  catch(e){show('<span class="bad">'+esc(e.message)+'</span>')}finally{$('qsGo').disabled=false}}
