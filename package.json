@@ -1,6 +1,6 @@
 {
   "name": "wayward-crowd-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Host your own Wayward image pack online, on your own free Cloudflare account. Optional crowd features come later.",
   "scripts": {

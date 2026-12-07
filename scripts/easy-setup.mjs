@@ -2,7 +2,7 @@
 // Run it with setup-windows.bat (Windows), setup-mac.command (Mac) or setup-linux.sh (Linux). Needs Node.js 20+.
 // It only creates: one Worker (the name you pick) and one R2 bucket linked to it as PICS. Nothing else.
 import { spawnSync } from 'node:child_process'
-import { writeFileSync, existsSync } from 'node:fs'
+import { writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -55,8 +55,37 @@ if (r.status !== 0) {
   else say('\nSomething went wrong (see above). Run setup again; it is safe to repeat.')
   process.exit(1)
 }
-const url = (r.out.match(/https:\/\/[^\s]+\.workers\.dev/) || [])[0] || `https://${name}.<your-name>.workers.dev`
+const url = (r.out.match(/https:\/\/[^\s]+\.workers\.dev/) || [])[0]
+if (!url) { say('\nYour kit is deployed. Open it from Workers & Pages › ' + name + ' › Visit, and make your owner key there.'); process.exit(0) }
+
+// Owner key: the kit keeps a one-time claim code in your bucket, so only someone who can see the bucket can claim it.
+// This reads the code with your Cloudflare login and claims the key for you. The key is shown here once, never saved.
+const sleep = ms => new Promise(res => setTimeout(res, ms))
+async function getJson(u, opt) { const x = await fetch(u, opt); return { ok: x.ok, status: x.status, j: await x.json().catch(() => ({})) } }
+let health = null
+for (let i = 0; i < 12 && !health; i++) { try { const h = await getJson(url + '/api/check'); if (h.ok) health = h.j } catch {} if (!health) await sleep(5000) }
+let key = null
+if (DRY) say('  (dry run) would read the claim code and claim the owner key')
+else if (!health) say('\nThe kit isn\'t answering yet. Open it in a minute and make your owner key there.')
+else if (health.ownerKeySet) say('\nYour kit already has an owner key: keep using the one you saved.')
+else {
+  let bucket = ''
+  try { const c = JSON.parse(readFileSync(cfg, 'utf8').replace(/^\s*\/\/.*$/mg, '')); bucket = (c.r2_buckets || []).find(b => b.binding === 'PICS')?.bucket_name || '' } catch {}
+  if (!bucket) bucket = (r.out.match(/R2 Bucket "([^"]+)"/) || [])[1] || ''
+  if (!bucket) bucket = `${name}-pics`  // the name Cloudflare gives an auto-made bucket (seen in the 6 Dec test)
+  const got = bucket ? spawnSync(WIN ? 'npx.cmd' : 'npx', ['--yes', 'wrangler@4', 'r2', 'object', 'get', `${bucket}/kit-claim-code.txt`, '--remote', '--pipe'], { cwd: root, shell: WIN, encoding: 'utf8' }) : null
+  const code = got && got.status === 0 ? (got.stdout.match(/[A-Z0-9]{4}(-[A-Z0-9]{4}){3}/) || [])[0] : null
+  if (!code) say('\nCouldn\'t read the claim code by itself. Open your kit and follow "First: make your owner key" there.')
+  else {
+    const c = await getJson(url + '/api/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+    if (c.ok && c.j.key) key = c.j.key
+    else say('\nCouldn\'t make the owner key (' + (c.j.error || c.status) + '). Open your kit and make it there.')
+  }
+}
 say('\n=== Done ===')
 say('Your kit:  ' + url)
-say('Open it, press "Make my owner key", save the key, then publish your pack.')
+if (key) {
+  say('\nYOUR OWNER KEY (shown only this once, save it now in a password manager):\n\n    ' + key + '\n')
+  say('You type it in the Owner key box on your kit page to publish. Lost it? See "Your owner key" in the guide.')
+} else if (!health || !health.ownerKeySet) say('Open it and make your owner key, then publish your pack.')
 say('To update the kit code later, run this setup again with the same name.\n')
