@@ -4,7 +4,7 @@
 # - A branch or tag that is newer on one side is copied to the other (fast-forward only).
 # - A branch on only one side is copied to the other. To delete a branch, delete it on GitHub
 #   (the delete event removes it on GitGud too, but only once it is merged into main there; main is never
-#   deleted); a branch deleted only on GitGud comes back. GitGud is never force-pushed.
+#   deleted); a branch deleted only on GitGud comes back unless it is merged into main. GitGud is never force-pushed.
 # - If both sides changed the same branch differently, GitGud wins. GitHub's version is kept
 #   as a branch named github-conflict/<branch>-<time>, so nothing is lost.
 # - Tags are never deleted. A tag that differs: GitGud wins.
@@ -78,7 +78,14 @@ sha() { git rev-parse -q --verify "$1^{}" 2>/dev/null || true; }
 for b in $(git for-each-ref --format='%(refname)' refs/gh refs/gg | sed -E 's#^refs/g[hg]/##' | sort -u); do
   h=$(sha "refs/gh/$b"); g=$(sha "refs/gg/$b")
   if [ "$h" = "$g" ]; then continue
+  # A merged branch that is gone from GitHub isn't copied back: it was just deleted there (often while this run
+  # was already going), and its work is in main. It stays on GitGud.
+  elif [ -z "$h" ] && [ "$b" != main ] && git merge-base --is-ancestor "$g" refs/gg/main 2>/dev/null; then
+    echo "Merged and deleted on GitHub, left on GitGud only: $b"
   elif [ -z "$h" ]; then echo "New on GitGud: $b"; to_gh+=("refs/gg/$b:refs/heads/$b")
+  # The branch this delete run is about can still show on GitHub for a moment; don't copy it back to GitGud.
+  elif [ -z "$g" ] && [ "$b" = "${DELETED_REF:-}" ] && [ "${EVENT_NAME:-}" = delete ]; then
+    echo "Just deleted on GitHub, not copied back: $b"
   elif [ -z "$g" ]; then echo "New on GitHub: $b"; to_gg+=("refs/gh/$b:refs/heads/$b")
   elif git merge-base --is-ancestor "$h" "$g"; then echo "Newer on GitGud: $b"; to_gh+=("refs/gg/$b:refs/heads/$b")
   elif git merge-base --is-ancestor "$g" "$h"; then echo "Newer on GitHub: $b"; to_gg+=("refs/gh/$b:refs/heads/$b")
