@@ -31,7 +31,7 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 
 ## Rules for this repo
 
-1. **GitHub-free for pack owners, every OS.** The main route is `docs/OWNER-GUIDE.md`: paste `src/index.js` into Cloudflare's dashboard, in a browser, no install, no GitHub. The faster route is the zip from GitGud plus `setup-windows.bat` / `setup-mac.command` / `setup-linux.sh` (needs only Node.js). The Deploy button (`docs/OWNER-GUIDE-DEPLOY-BUTTON.md`) is the optional GitHub route. A change that needs GitHub, or works on only one OS, is not done.
+1. **GitHub-free for pack owners, every OS.** The main route is `docs/OWNER-GUIDE.md`: paste `src/index.js` into Cloudflare's dashboard, in a browser, no install, no GitHub. **No terminal, no script launchers (.bat, .command, .sh) and no install for pack owners, ever** (the owner's rule): everything happens in the browser. The Deploy button (`docs/OWNER-GUIDE-DEPLOY-BUTTON.md`) is the optional GitHub route. A change that needs GitHub, or works on only one OS, is not done.
 2. **`src/index.js` must stay one self-contained file** with no imports and no build step, because pack owners paste it into Cloudflare as it is.
 3. **The kit reaches only its own R2 bucket** (`PICS`). It never sends anything to the Guidepost or anyone else. Keep the README's "It never…" list true.
 4. **Pack owners' secrets stay theirs.** `OWNER_KEY` lives only as a secret in the pack owner's Worker. Never log it, return it, or put it in a page.
@@ -45,7 +45,6 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 | The kit (Worker: owner page, checks, publishing, serving pictures) | `src/index.js` (`VERSION` near the top; routes and their hooks listed in the header comment) |
 | Worker settings for the Deploy button / wrangler | `wrangler.jsonc` (Worker `wayward-crowd-kit`, bucket `wayward-crowd-pictures` bound as `PICS`), `package.json` (`cloudflare.bindings` text shown on the Deploy form) |
 | Bucket setup (public address, CORS, cleanup rule) | `scripts/setup-bucket.mjs` (run as the `build` command), `cors.json` |
-| Easy setup (no GitHub) | `scripts/easy-setup.mjs`, started by `setup-windows.bat`, `setup-mac.command`, `setup-linux.sh`. Has `--dry-run` |
 | Owner guides | `docs/OWNER-GUIDE.md` (main, no GitHub), `docs/OWNER-GUIDE-DEPLOY-BUTTON.md`, pictures in `docs/img/` |
 | One-file dark HTML copy of the guide | `python3 scripts/guide-html.py OUT.html` (pictures inlined) |
 | End-to-end test | `test/kit.test.mjs` |
@@ -54,9 +53,8 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 
 ## Build and test
 
-- No build. Check syntax: `node --check src/index.js && node --check scripts/easy-setup.mjs && node --check scripts/setup-bucket.mjs`.
+- No build. Check syntax: `node --check src/index.js && node --check scripts/setup-bucket.mjs`.
 - End-to-end, against a local kit: `npm install`, put a made-up `OWNER_KEY` in `.dev.vars`, run `npx wrangler dev --port 8799`, then in another terminal `KIT=http://localhost:8799 KEY=<that made-up key> PACK=<a pack folder with pack.json and .webp files> node test/kit.test.mjs`. It needs `PACK`, or it stops at once. Use a Boa Hancock sample pack (the project folder has one at `lab-build/crowd-kit-test-2026-12-06/custom_kitdemo/`).
-- Easy setup: `node scripts/easy-setup.mjs --dry-run` prints what it would do. Without `--dry-run` it asks questions and creates things on a real Cloudflare account, so don't run it unattended.
 - Test the owner guide's steps on a real account only with the owner's OK; signing in and turning on R2 need the owner's hands.
 - After changing the guide, re-make the HTML copy and check that it is dark and readable.
 
