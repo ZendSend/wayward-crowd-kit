@@ -1,5 +1,7 @@
 # Owner guide: put your pack online, free, no GitHub
 
+The easiest version of this guide, with screenshots, is on the Guidepost site: [Host your pack online](https://wayward-guidepost.pages.dev/guidepost#host-pack).
+
 For pack makers who want players to add their pack with one link. Everything runs on **your own** free Cloudflare account, in your web browser. You install nothing and need no GitHub.
 
 Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples use Boa Hancock's pack; use your own names.
