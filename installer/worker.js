@@ -82,8 +82,9 @@ button.sub{background:var(--panel2);color:var(--text);border:1px solid var(--lin
 <div class="box"><h2>1. Before you start</h2><ol class="dim">
 <li><a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Sign up</a> or <a href="https://dash.cloudflare.com/login" target="_blank" rel="noopener">log in</a> to Cloudflare.</li>
 <li>Turn on R2 (free, $0 checkout): <a href="https://dash.cloudflare.com/?to=/:account/r2/overview" target="_blank" rel="noopener">Open R2</a> › <b>Add R2 subscription</b>.</li></ol></div>
+<div class="box"><h2>What it costs</h2><div class="dim">Almost always nothing. Free every month: 10 GB of pictures, 10 million picture loads, unlimited downloads, and 100,000 requests a day to your kit (each picture load counts). Past that the kit pauses until the next day; it isn't charged. Past the R2 amounts, R2 bills the card you added: $0.015 per extra GB a month and $0.36 per extra million loads. The game keeps each picture after its first download, so a player seeing it again costs nothing. Set a $1 alert: <a href="https://dash.cloudflare.com/?to=/:account/billing" target="_blank" rel="noopener">Billing</a> › Billable Usage › Create budget alert. <a href="https://gitgud.io/ExTendZone/wayward-crowd-kit/-/blob/main/docs/OWNER-GUIDE.md#what-it-costs-almost-always-nothing" target="_blank" rel="noopener">Full details</a></div></div>
 <div class="box"><h2>2. Make a setup token</h2><ol class="dim">
-<li><a href="${TOKEN_URL}" target="_blank" rel="noopener">Make a setup token</a> (opens Cloudflare, already filled in) › <b>Continue to summary</b> › <b>Create Token</b> › <b>Copy</b>.</li></ol></div>
+<li><a href="${TOKEN_URL}" target="_blank" rel="noopener">Make a setup token</a> (opens Cloudflare, already filled in) › <b>Continue to summary</b> › <b>Create Token</b> › <b>Copy</b>. Before that, under <b>TTL</b>, set the <b>End Date</b> to tomorrow so the token switches itself off.</li></ol></div>
 <div class="box"><h2>3. Set up my kit</h2>
 <div class="row"><input id="name" placeholder="Name for your kit, like hancock-kit" autocomplete="off" spellcheck="false"></div>
 <div class="row"><input id="token" type="password" placeholder="Paste the setup token" autocomplete="off"></div>
@@ -92,8 +93,9 @@ button.sub{background:var(--panel2);color:var(--text);border:1px solid var(--lin
 <div id="done" hidden>
 <div class="box" style="background:var(--panel2)"><b>Your owner key</b> <span class="dim">(shown only this once: save it in a password manager now)</span>
 <div class="row"><input id="key" class="key" readonly><button class="sub" id="copy">Copy</button></div>
-<div id="kitLink"></div></div>
-<b>Last step:</b> delete the setup token: <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens</a> › <i>Wayward kit setup</i> › ⋯ › <b>Delete</b>. Nothing keeps it, but you don't need it any more.</div>
+<div id="kitLink"></div>
+<div class="dim" style="margin-top:8px"><b>Change it</b> any time on your kit page: <b>Your owner key</b> › <b>Change my owner key</b> (the old one stops working). <b>Lost it?</b> <a href="https://dash.cloudflare.com/?to=/:account/r2/overview" target="_blank" rel="noopener">Open R2</a> › your <code>&lt;name&gt;-pics</code> bucket › delete <code>kit-owner.json</code>, then run this installer again with the same name and a new setup token. Your pictures stay.</div></div>
+<b>Setup token:</b> delete it now, or leave it and it switches itself off tomorrow (if you set the end date). To delete it: <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens</a> › <i>Wayward kit setup</i> › ⋯ › <b>Delete</b>. Nothing keeps it either way.</div>
 </div>
 <div class="dim" style="font-size:13px">How your token is used: this page sends each Cloudflare call through this installer, because Cloudflare doesn't accept calls straight from web pages. The installer forwards only the few calls setup needs, keeps nothing, and logs nothing. It sets up: one bucket <code>&lt;name&gt;-pics</code>, one Worker <code>&lt;name&gt;</code> with its workers.dev address, and your owner key. Running it again with the same name updates the kit code and keeps your pictures and key.</div>
 </main>
@@ -142,7 +144,7 @@ $('go').onclick=async()=>{const name=$('name').value.trim().toLowerCase();T=$('t
   if(!h)stop('Your kit is taking long to start. Open '+kitUrl+' in a minute; it will finish there with Quick setup.')
   log('Your kit is online (version '+h.version+').')
   let key=null
-  if(h.ownerKeySet)log('Your kit already has an owner key: keep using the one you saved.')
+  if(h.ownerKeySet)log('Your kit already has an owner key: keep using the one you saved. Lost it? Delete kit-owner.json in your bucket, then run this again.')
   else{for(let i=0;i<5&&!key;i++){const q=await fetch(kitUrl+'/api/quick-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:T})});const qj=await q.json().catch(()=>({}))
     if(qj.key)key=qj.key;else if(qj.next==='done')break;else if(!q.ok)stop('Couldn\\'t make the owner key: '+(qj.error||q.status));else await sleep(3000)}
    if(key)log('Made your owner key.')}
