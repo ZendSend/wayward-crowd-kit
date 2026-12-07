@@ -55,8 +55,9 @@ Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and link
    - **Linux:** in a terminal in the unzipped folder, run `./setup-linux.sh`.
 5. Type a name for your kit, like `hancock-kit`, and press Enter.
 6. Your browser opens a Cloudflare page: press **Allow**.
-7. Wait about a minute. It makes a bucket named after your kit (like `hancock-kit-pics`) and ends with `Your kit: https://hancock-kit.<your-name>.workers.dev`.
-8. Go to step 7 below (open your kit, make your owner key).
+7. Wait about a minute. It makes a bucket named after your kit (like `hancock-kit-pics`), makes your owner key, and ends with `Your kit: https://hancock-kit.<your-name>.workers.dev` and **YOUR OWNER KEY**.
+8. **Save the key now** (a password manager is best). It's shown only this once.
+9. Go to step 8 below (publish).
 
 To update the kit code later, download the zip again and run setup with the same name. It's safe to repeat.
 
@@ -117,7 +118,15 @@ When it's done, Bindings shows **R2 bucket · PICS · your bucket**:
 
 ## 7. Open your kit and make your owner key
 
-Press **Visit** on your Worker. Your kit page opens and checks itself. Press **Make my owner key**. It shows a long random key once and this browser remembers it. Copy it into your password manager.
+Press **Visit** on your Worker. Your kit page opens and checks itself.
+
+So that only you can claim your kit, it first asks for a **claim code** that only you can see, because it sits in your own bucket:
+
+1. [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket. You'll see a file named `kit-claim-code.txt` (the kit made it when you opened the page).
+2. Click it › **Download**, and open it. It holds a code like `K7QP-M2XD-9RTA-HW3B`.
+3. Back on your kit page, type the code in the **Claim code** box and press **Make my owner key**.
+
+It shows a long random key once, and this browser remembers it. Copy it into your password manager. The claim code is used up and deleted.
 
 ![Make my owner key](img/n6-make-owner-key.jpg)
 
@@ -154,7 +163,7 @@ Change pictures or pack.json in your folder, open your kit page, pick the folder
 ## Your owner key
 
 - **Change it:** kit page › **Your owner key** › **Change my owner key**. You get a new key once; the old one stops working.
-- **Lost it:** [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › delete `kit-owner.json` › open your kit page › **Make my owner key**.
+- **Lost it:** [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › delete `kit-owner.json` › open your kit page (it makes a new `kit-claim-code.txt`) › type the new claim code › **Make my owner key**.
 - **Your own password instead:** your kit page's **Open this Worker's Settings** link, or [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Variables and secrets › **+ Add variable** › Type **Secret**, name `OWNER_KEY` › Deploy. It replaces the made key.
 
 ## Sharing on forums

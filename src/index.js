@@ -1,5 +1,5 @@
-// Wayward crowd pack kit 0.2.0. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
-const VERSION = '0.2.0'
+// Wayward crowd pack kit 0.3.0. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
+const VERSION = '0.3.0'
 // Runs on the pack owner's own Cloudflare account. It hosts their image pack online
 // (packs/<pack>/pack.json plus flat picture files, the layout the game reads) and lets the
 // owner publish new revisions from a browser with their owner password. No Cloudflare keys
@@ -13,6 +13,10 @@ const VERSION = '0.2.0'
 //   POST /api/owner/publish/start          owner: list files, get the ones needed   guidepost.crowd.ownerPublish
 //   PUT  /api/owner/publish/<id>/file/<n>  owner: send one picture
 //   POST /api/owner/publish/<id>/finish    owner: write pack.json, raise revision
+//   POST /api/claim                        first owner key; needs the bucket's claim code  guidepost.crowd.claimOwnerKey
+//   POST /api/owner/new-key                owner: change the owner key               guidepost.crowd.changeOwnerKey
+//   POST /api/owner/public-base            owner: save the bucket's public address   guidepost.crowd.publicBase
+//   GET  /packs/<pack>/<file>              serve a published pack file to players   guidepost.crowd.servePack
 
 const PIC_MAX = 1900000
 const NAME_RE = /^[A-Za-z0-9._-]{1,200}$/
@@ -82,24 +86,47 @@ async function changeOwnerKey(env) {
   await putJson(env, OWNER_FILE, { sha256: await sha256Hex(new TextEncoder().encode(key)), at: new Date().toISOString() })
   return json({ ok: true, key })
 }
-async function claimOwnerKey(env) {
+// Claim code: proves the person claiming the key can see the bucket, so a stranger who finds the kit's
+// address first can't claim it. The kit writes it to kit-claim-code.txt in the bucket (never served).
+// The easy setup reads it with wrangler and claims for you; the paste route reads it in the R2 dashboard.
+const CLAIM_FILE = 'kit-claim-code.txt'
+const CLAIM_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+async function ensureClaimCode(env) {
+  if (!env.PICS || hasSecret(env) || await claimedSha(env)) return
+  const code = [...crypto.getRandomValues(new Uint8Array(16))].map(b => CLAIM_ABC[b % CLAIM_ABC.length]).join('').replace(/(.{4})(?!$)/g, '$1-')
+  await env.PICS.put(CLAIM_FILE, code + '\n', { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'text/plain', cacheControl: 'no-cache' } })
+}
+async function claimCodeOk(env, given) {
+  const o = await env.PICS.get(CLAIM_FILE)
+  const want = o ? (await o.text()).trim().toUpperCase() : ''
+  const got = String(given || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return !!want && !!got && sameText(got, want.replace(/[^A-Z0-9]/g, ''))
+}
+async function claimOwnerKey(req, env) {
   if (hasSecret(env) || await claimedSha(env)) return fail(409, 'This kit already has an owner key.')
+  await ensureClaimCode(env)
+  let body = {}
+  try { body = await req.json() } catch {}
+  if (!(await claimCodeOk(env, body.code))) return fail(403, 'Wrong or missing claim code. Open your bucket in R2, open kit-claim-code.txt and type the code in it.')
   const key = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 28)
   const sha = await sha256Hex(new TextEncoder().encode(key))
   // onlyIf: only writes when the file does not exist yet, so two visitors can never both claim it
   const put = await env.PICS.put(OWNER_FILE, JSON.stringify({ sha256: sha, at: new Date().toISOString() }), { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'application/json', cacheControl: 'no-cache' } })
   if (!put) return fail(409, 'This kit already has an owner key.')
+  await env.PICS.delete(CLAIM_FILE).catch(() => {})  // used up; a lost-key reset makes a fresh one
   return json({ ok: true, key })
 }
 
 async function kitInfo(env) { return env.PICS ? ((await readJson(env, 'kit-info.json')) || {}) : {} }
 
 async function health(env, origin) {
-  const info = await kitInfo(env)
+  const owned = hasSecret(env) || !!(await claimedSha(env).catch(() => null))
+  // Until the kit has an owner, keep the bucket's public address private: the claim code sits in the bucket.
+  const info = owned ? await kitInfo(env) : {}
   return {
     kit: 'wayward-crowd-kit',
     version: VERSION,
-    ownerKeySet: hasSecret(env) || !!(await claimedSha(env).catch(() => null)),
+    ownerKeySet: owned,
     ownerKeyFrom: hasSecret(env) ? 'secret' : null,
     storage: !!env.PICS,
     publicBase: info.publicBase || null,
@@ -110,6 +137,7 @@ async function health(env, origin) {
 }
 
 async function check(env, host, origin) {
+  await ensureClaimCode(env).catch(() => {})
   const h = await health(env, origin)
   const lines = []
   // Direct links into the owner's own Cloudflare dashboard (":account" makes Cloudflare pick their account).
@@ -247,7 +275,7 @@ export default {
       if (req.method === 'GET' && p === '/api/check') return json(await check(env, url.hostname, url.origin))
       if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/packs/')) return servePackFile(req, env, p)
       if (req.method === 'GET' && p === '/api/packs') return json((await readJson(env, 'packs/index.json')) || { packs: {} })
-      if (req.method === 'POST' && p === '/api/claim') return claimOwnerKey(env)
+      if (req.method === 'POST' && p === '/api/claim') return claimOwnerKey(req, env)
       if (p.startsWith('/api/owner/')) {
         const a = await ownerOk(req, env)
         if (a === 'no-key') return fail(401, 'This kit has no owner key yet. Press Make my owner key at the top of this page.')
@@ -295,7 +323,8 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <h1>Wayward <span>crowd pack kit</span></h1>
 <div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
 <div class="box" id="claimBox" hidden><h2>First: make your owner key</h2>
-<div class="dim">Your kit needs a key so only you can publish. Press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager). Do it the first time you open your kit.</div>
+<div class="dim">Your kit needs a key so only you can publish. To prove it's your kit, type the <b>claim code</b>: <a data-cf="r2" target="_blank">Open R2 ↗</a> › your bucket › <code style="word-break:normal;white-space:nowrap">kit-claim-code.txt</code> › Download, and open it. (Used the easy setup? It already did this for you.) Then press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager).</div>
+<div class="row"><input type="text" id="claimCode" placeholder="Claim code, like ABCD-EFGH-JKMN-PQRS" autocomplete="off"></div>
 <div class="row"><button id="claim">Make my owner key</button></div>
 <div class="row" id="keyRow" hidden><input type="text" id="newKey" readonly><button class="sub" id="copyKey">Copy</button></div>
 <div id="claimMsg" class="dim"></div></div>
@@ -370,8 +399,8 @@ $('go').onclick=async()=>{$('go').disabled=true;const q=+document.querySelector(
   $('bar').style.width='100%';$('msg').innerHTML='<span class="ok">✓ Revision '+j.revision+' is online ('+j.pictures+' pictures, '+j.newPictures+' new).</span>'+(j.url?' Players paste this into Image packs › Online URL:<br><code>'+esc(j.url)+'</code>':'');loadPacks()
  }catch(e){$('msg').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}finally{$('go').disabled=false}}
 try{const k=localStorage.getItem('wayward-kit-owner-key');if(k)$('pw').value=k}catch(e){}
-$('claim').onclick=async()=>{$('claim').disabled=true;const r=await fetch('/api/claim',{method:'POST'});const j=await r.json()
- if(!r.ok){$('claimMsg').textContent=j.error||'Could not make a key.';return}
+$('claim').onclick=async()=>{$('claim').disabled=true;const r=await fetch('/api/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('claimCode').value})});const j=await r.json()
+ if(!r.ok){$('claimMsg').textContent=j.error||'Could not make a key.';$('claim').disabled=false;return}
  $('newKey').value=j.key;$('keyRow').hidden=false;$('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}
  $('claimMsg').innerHTML='<span class="ok">✓ Done. This browser remembers it. Copy it and keep it safe: it is not shown again.</span> Lost it? <a data-cf="r2" target="_blank">Open R2 ↗</a> › your bucket, delete kit-owner.json and make a new one.';cfLinks();runCheck()}
 $('changeKey').onclick=async()=>{const r=await fetch('/api/owner/new-key',{method:'POST',headers:{'Authorization':'Bearer '+$('pw').value}});const j=await r.json()
