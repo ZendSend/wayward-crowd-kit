@@ -35,31 +35,9 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 
 - Turning on R2 is a $0 checkout, and Cloudflare only lets the account owner do it.
 - A Worker can't make its own bucket or link one to itself. That would need a Cloudflare API token: more steps and a secret to keep safe.
-- Steps 3 to 6 **can** be done for you, with no GitHub: see **Faster route: easy setup** just below. It needs Node.js installed on your computer.
-- If you already have GitHub, the [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md) also does steps 3 to 6.
+- If you already have GitHub, the [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md) does steps 3 to 6 for you (optional).
 
-Each by-hand step is one screen, with a direct link below.
-
-### Faster route: easy setup (no GitHub, needs Node.js)
-
-*Tested for real on 6 Dec 2026 (Windows, Node 24): it made `hancock-kit` and the bucket `hancock-kit-pics`, the Boa Hancock test pack published (5 pictures), and the game added it.*
-
-Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and links it as `PICS`.
-
-1. Do steps 1 and 2 below (sign up, turn on R2).
-2. Install **Node.js** (the LTS version) from [nodejs.org](https://nodejs.org). Once only.
-3. Download the kit: [wayward-crowd-kit zip](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/archive/main/wayward-crowd-kit-main.zip) (no account needed). Unzip it.
-4. Start the setup for your computer:
-   - **Windows:** double-click **setup-windows.bat**. If Windows says *Windows protected your PC*, press **More info › Run anyway**.
-   - **Mac:** right-click **setup-mac.command › Open**, then **Open** again (the first time only; Mac blocks double-click on files from the internet).
-   - **Linux:** in a terminal in the unzipped folder, run `./setup-linux.sh`.
-5. Type a name for your kit, like `hancock-kit`, and press Enter.
-6. Your browser opens a Cloudflare page: press **Allow**.
-7. Wait about a minute. It makes a bucket named after your kit (like `hancock-kit-pics`), makes your owner key, and ends with `Your kit: https://hancock-kit.<your-name>.workers.dev` and **YOUR OWNER KEY**.
-8. **Save the key now** (a password manager is best). It's shown only this once.
-9. Go to step 8 below (publish).
-
-To update the kit code later, download the zip again and run setup with the same name. It's safe to repeat.
+Each by-hand step is one screen, in your browser, with a direct link below. Nothing to install and no terminal, on Windows, Mac or Linux.
 
 ---
 

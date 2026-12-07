@@ -88,7 +88,7 @@ async function changeOwnerKey(env) {
 }
 // Claim code: proves the person claiming the key can see the bucket, so a stranger who finds the kit's
 // address first can't claim it. The kit writes it to kit-claim-code.txt in the bucket (never served).
-// The easy setup reads it with wrangler and claims for you; the paste route reads it in the R2 dashboard.
+// The owner reads it in the R2 dashboard (Open R2 › bucket › the file › Download).
 const CLAIM_FILE = 'kit-claim-code.txt'
 const CLAIM_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 async function ensureClaimCode(env) {
@@ -323,7 +323,7 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <h1>Wayward <span>crowd pack kit</span></h1>
 <div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
 <div class="box" id="claimBox" hidden><h2>First: make your owner key</h2>
-<div class="dim">Your kit needs a key so only you can publish. To prove it's your kit, type the <b>claim code</b>: <a data-cf="r2" target="_blank">Open R2 ↗</a> › your bucket › <code style="word-break:normal;white-space:nowrap">kit-claim-code.txt</code> › Download, and open it. (Used the easy setup? It already did this for you.) Then press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager).</div>
+<div class="dim">Your kit needs a key so only you can publish. To prove it's your kit, type the <b>claim code</b>: <a data-cf="r2" target="_blank">Open R2 ↗</a> › your bucket › <code style="word-break:normal;white-space:nowrap">kit-claim-code.txt</code> › Download, and open it. Then press the button: the kit makes a long random key, shows it <b>once</b>, and this browser remembers it. Save it somewhere safe too (a password manager).</div>
 <div class="row"><input type="text" id="claimCode" placeholder="Claim code, like ABCD-EFGH-JKMN-PQRS" autocomplete="off"></div>
 <div class="row"><button id="claim">Make my owner key</button></div>
 <div class="row" id="keyRow" hidden><input type="text" id="newKey" readonly><button class="sub" id="copyKey">Copy</button></div>
