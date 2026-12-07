@@ -8,6 +8,8 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 
 **Time:** about 5 minutes, once (plus checking your email). After that, updating is: pick folder › Publish.
 
+Every feature below was tested live, step by step, with screenshots: [Walkthrough](WALKTHROUGH.md).
+
 ## The easy way: the installer (about 5 minutes)
 
 1. [Sign up](https://dash.cloudflare.com/sign-up) or [log in](https://dash.cloudflare.com/login) to Cloudflare (see step 1 below if you're new).
