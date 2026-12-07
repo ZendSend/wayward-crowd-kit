@@ -24,6 +24,7 @@ const VERSION = '0.5.0'
 //   POST /api/crowd/<pack>/send            contributor: one picture into the inbox   guidepost.crowd.send
 //   GET  /crowd/<pack>/pic/<id>            one gallery picture                       guidepost.crowd.picture
 //   POST /api/crowd/<pack>/vote            anyone: keep / discard / none             guidepost.crowd.vote
+//   GET  /api/crowd/<pack>/mine            contributor: own pictures, states, notes  guidepost.crowd.mine
 //   GET  /api/owner/crowd/<pack>           owner: inbox, gallery, people, settings   guidepost.crowd.ownerInbox
 //   POST /api/owner/crowd/<pack>/config    owner: open/close, checking, limits       guidepost.crowd.setCrowd
 //   POST /api/owner/crowd/<pack>/decide    owner: let through, throw out, add, block guidepost.crowd.decide
@@ -358,7 +359,9 @@ async function servePackFile(req, env, p) {
 // Limits that keep it calm: pictures only (WebP, PNG, JPEG, 1.9 MB), a picture key that belongs to the pack's
 // character, a daily limit per contributor and per connection, a cap on pictures waiting, the owner checks new
 // pictures before anyone sees them (on by default), and one vote per connection per picture.
-const CROWD_DEFAULTS = { open: false, check: true, perDay: 20, inboxMax: 300 }
+const CROWD_DEFAULTS = { open: false, check: true, perDay: 20, inboxMax: 300, wanted: [], howTo: '' }
+// item states: waiting (owner hasn't looked), open (in the gallery for votes), aside (kept for later, only the owner
+// sees it), bad (a bad picture, kept with the owner's note so the sender can see why), added (in the pack), out (thrown out)
 const KEY_RE = /^[A-Za-z0-9._-]{1,300}$/
 const ID_RE = /^[0-9a-f]{24}$/
 const PRESET_MAX = 1000000
@@ -435,6 +438,15 @@ async function countToday(env, pack, kind, who, limit) {
   })
   return !over
 }
+// what the owner wants drawn: each line is a picture key or the start of one (the character id may be left off)
+function wantedRows(cfg, pj, items) {
+  const id = pj && pj.wife && pj.wife.id ? pj.wife.id : ''
+  const keys = Object.keys((pj && pj.entries) || {})
+  return (cfg.wanted || []).map(line => {
+    const full = id && !line.startsWith(id + '__') && !line.startsWith('wife_preview_') ? id + '__' + line : line
+    return { line, key: full, inPack: keys.filter(k => k.startsWith(full)).length, sent: items.filter(i => i.key.startsWith(full) && i.state !== 'out' && i.state !== 'bad').length }
+  })
+}
 const crowdItem = it => ({ id: it.id, key: it.key, name: it.name, at: it.at, state: it.state, up: it.up || 0, down: it.down || 0, bytes: it.bytes, prompt: it.prompt || '' })
 
 // GET /api/crowd/<pack>: what anyone may see: the pack, whether it takes pictures, its preset, and the gallery
@@ -451,6 +463,7 @@ async function crowdInfo(env, pack, origin) {
   return json({
     pack, name: pj.name || pack, character: pj.wife && pj.wife.id || null, revision: pj.revision || 0,
     open: !!cfg.open, check: !!cfg.check, perDay: cfg.perDay, waiting,
+    howTo: cfg.howTo || '', wanted: wantedRows(cfg, pj, Object.values(idx.items)),
     packUrl: base + '/packs/' + pack + '/pack.json',
     preset: pj.preset ? base + '/packs/' + pack + '/' + pj.preset : null,
     gallery: origin + '/crowd/' + pack,
@@ -520,15 +533,27 @@ async function crowdSend(req, env, pack) {
   if (!(await countToday(env, pack, 'ip', await connHash(req, env), cfg.perDay * 2))) return fail(429, 'Too many pictures from this connection today.')
   await env.PICS.put(dir + 'pic/' + id + '.' + ext, buf, { httpMetadata: { contentType: type, cacheControl: 'no-cache' } })
   const prompt = String(form.get('prompt') || '').slice(0, 4000)
+  const sentNote = String(form.get('note') || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 500)
   const state = cfg.check ? 'waiting' : 'open'
   await updateJson(env, dir + 'index.json', idx => {
     idx = idx || { items: {} }
     if (idx.items[id]) return undefined
-    idx.items[id] = { id, sha, key, ext, bytes: buf.byteLength, by: who.id, name: who.name, at: new Date().toISOString(), state, up: 0, down: 0, prompt }
+    idx.items[id] = { id, sha, key, ext, bytes: buf.byteLength, by: who.id, name: who.name, at: new Date().toISOString(), state, up: 0, down: 0, prompt, sentNote }
     return idx
   })
   await updateJson(env, dir + 'people.json', p => { if (p && p[who.id]) { p[who.id].sent = (p[who.id].sent || 0) + 1; return p } })
   return json({ ok: true, id, state })
+}
+
+// GET /api/crowd/<pack>/mine: a contributor's own pictures, what the owner did with each, and the owner's notes
+async function crowdMine(req, env, pack) {
+  const who = await contributorOf(req, env, pack)
+  if (!who) return fail(401, 'Join this pack first.')
+  const root = await crowdRoot(env)
+  const idx = (await readJson(env, root + pack + '/index.json')) || { items: {} }
+  const items = Object.values(idx.items).filter(it => it.by === who.id).sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .map(it => ({ id: it.id, key: it.key, at: it.at, state: it.state, note: it.note || '', addedAs: it.addedAs || null, up: it.up || 0, down: it.down || 0 }))
+  return json({ name: who.name, blocked: !!who.blocked, items })
 }
 
 // GET /crowd/<pack>/pic/<id>: a picture in the gallery (only ones the owner let through, or already in the pack)
@@ -585,7 +610,8 @@ async function crowdOwnerList(env, pack) {
   const people = (await readJson(env, root + pack + '/people.json')) || {}
   return json({
     config: await crowdConfig(env, pack),
-    items: Object.values(idx.items).filter(it => it.state !== 'out').map(it => ({ ...crowdItem(it), by: it.by, ext: it.ext, inPack: pj.entries && pj.entries[it.key] === 'crowd-' + it.sha.slice(0, 16) + '.' + it.ext })),
+    wanted: wantedRows(await crowdConfig(env, pack), pj, Object.values(idx.items)),
+    items: Object.values(idx.items).filter(it => it.state !== 'out').map(it => ({ ...crowdItem(it), by: it.by, ext: it.ext, note: it.note || '', sentNote: it.sentNote || '', inPack: pj.entries && pj.entries[it.key] === 'crowd-' + it.sha.slice(0, 16) + '.' + it.ext })),
     people: Object.entries(people).map(([id, p]) => ({ id, name: p.name, sent: p.sent || 0, blocked: !!p.blocked, at: p.at })),
     preset: pj.preset || null,
   })
@@ -598,13 +624,15 @@ async function crowdSetConfig(req, env, pack) {
     c = Object.assign({}, CROWD_DEFAULTS, c || {})
     if (typeof b.open === 'boolean') c.open = b.open
     if (typeof b.check === 'boolean') c.check = b.check
+    if (Array.isArray(b.wanted)) c.wanted = [...new Set(b.wanted.map(x => String(x).trim()).filter(x => KEY_RE.test(x)))].slice(0, 300)
+    if (typeof b.howTo === 'string') c.howTo = b.howTo.slice(0, 4000)
     if (b.perDay != null) c.perDay = Math.max(1, Math.min(200, Math.round(+b.perDay) || CROWD_DEFAULTS.perDay))
     if (b.inboxMax != null) c.inboxMax = Math.max(10, Math.min(3000, Math.round(+b.inboxMax) || CROWD_DEFAULTS.inboxMax))
     return c
   })
   return json({ ok: true, config: cfg })
 }
-// POST /api/owner/crowd/<pack>/decide { ids, do: 'show' | 'reject' | 'add' | 'block' | 'unblock', person? }
+// POST /api/owner/crowd/<pack>/decide { ids, do: 'show' | 'aside' | 'bad' | 'reject' | 'add' | 'variant' | 'edit' | 'block' | 'unblock', person?, note?, prompt? }
 async function crowdDecide(req, env, pack, origin) {
   const pj = await packOf(env, pack)
   if (!pj) return fail(404, 'No pack with that name on this kit.')
@@ -618,16 +646,32 @@ async function crowdDecide(req, env, pack, origin) {
     // blocking also takes away everything of theirs that isn't in the pack yet
     const idx = (await readJson(env, dir + 'index.json')) || { items: {} }
     b.ids = Object.values(idx.items).filter(it => it.by === person && (it.state === 'waiting' || it.state === 'open')).map(it => it.id)
+    if (!b.ids.length) return json({ ok: true, changed: 0 })
     return crowdDecide(new Request(req.url, { method: 'POST', body: JSON.stringify({ ids: b.ids, do: 'reject' }) }), env, pack, origin)
   }
   const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => ID_RE.test(x)).slice(0, 500)
   if (!ids.length) return fail(400, 'No pictures picked.')
   const idx0 = (await readJson(env, dir + 'index.json')) || { items: {} }
   const found = ids.map(id => idx0.items[id]).filter(Boolean)
-  if (act === 'show' || act === 'reject') {
-    const to = act === 'show' ? 'open' : 'out'
+  const note = b.note == null ? null : String(b.note).replace(/[\u0000-\u001f]/g, ' ').slice(0, 500)
+  if (act === 'edit') {
+    // the owner's note (the sender sees it) and the prompt kept for this picture (goes into preset.json when added)
     await updateJson(env, dir + 'index.json', idx => {
-      for (const id of ids) if (idx && idx.items[id] && idx.items[id].state !== 'added') idx.items[id].state = to
+      for (const id of ids) if (idx && idx.items[id]) {
+        if (note != null) idx.items[id].note = note
+        if (b.prompt != null) idx.items[id].prompt = String(b.prompt).slice(0, 4000)
+      }
+      return idx
+    })
+    return json({ ok: true, changed: found.length })
+  }
+  if (act === 'show' || act === 'reject' || act === 'aside' || act === 'bad') {
+    const to = { show: 'open', reject: 'out', aside: 'aside', bad: 'bad' }[act]
+    await updateJson(env, dir + 'index.json', idx => {
+      for (const id of ids) if (idx && idx.items[id] && idx.items[id].state !== 'added') {
+        idx.items[id].state = to
+        if (note != null) idx.items[id].note = note
+      }
       return idx
     })
     if (to === 'out') {
@@ -636,18 +680,32 @@ async function crowdDecide(req, env, pack, origin) {
     }
     return json({ ok: true, changed: found.length })
   }
-  if (act !== 'add') return fail(400, 'Unknown action.')
+  if (act !== 'add' && act !== 'variant') return fail(400, 'Unknown action.')
   // add: copy each picture into the pack, point its key at it, and publish a new revision with credits
   const pdir = 'packs/' + pack + '/'
   const have = (await readJson(env, pdir + '.files.json')) || {}
   const added = [], replaced = []
   const byKey = new Map()
-  for (const it of found) byKey.set(it.key, it) // two picked for one key: the last one wins
+  const entries0 = pj.entries || {}
+  if (act === 'variant') {
+    // as a new variant: the same picture key with the next free __v-N, so the picture it would replace stays
+    const used = new Set(Object.keys(entries0))
+    for (const it0 of found) {
+      const stem = it0.key.replace(/__v-\d+$/, '')
+      const stored0 = have[it0.sha] || 'crowd-' + it0.sha.slice(0, 16) + '.' + it0.ext
+      const same = Object.keys(entries0).find(k => entries0[k] === stored0 && k.replace(/__v-\d+$/, '') === stem)
+      let n = 0
+      while (!same && used.has(stem + '__v-' + n)) n++
+      const target = same || stem + '__v-' + n
+      used.add(target)
+      byKey.set(target, { ...it0, key: target })
+    }
+  } else for (const it of found) byKey.set(it.key, it) // two picked for one key: the last one wins
   const already = []
   await Promise.all([...byKey.values()].map(async it => {
     const stored = have[it.sha] || 'crowd-' + it.sha.slice(0, 16) + '.' + it.ext
     // already in the pack for this key (a repeat press, or a page that closed halfway): only mark it added
-    if (pj.entries && pj.entries[it.key] === stored) { already.push(it); return }
+    if (entries0[it.key] === stored) { already.push(it); return }
     if (!have[it.sha]) {
       const o = await env.PICS.get(dir + 'pic/' + it.id + '.' + it.ext)
       if (!o) return
@@ -658,7 +716,7 @@ async function crowdDecide(req, env, pack, origin) {
   }))
   const markAdded = list => updateJson(env, dir + 'index.json', idx => {
     let n = 0
-    for (const it of list) if (idx && idx.items[it.id] && idx.items[it.id].state !== 'added') { idx.items[it.id].state = 'added'; n++ }
+    for (const it of list) if (idx && idx.items[it.id] && idx.items[it.id].state !== 'added') { idx.items[it.id].state = 'added'; if (it.key !== idx.items[it.id].key) idx.items[it.id].addedAs = it.key; n++ }
     return n ? idx : undefined
   })
   if (!added.length) {
@@ -764,6 +822,7 @@ export default {
       if (c && req.method === 'POST' && c[3] === 'join') return crowdJoin(req, env, c[1])
       if (c && req.method === 'POST' && c[3] === 'send') return crowdSend(req, env, c[1])
       if (c && req.method === 'POST' && c[3] === 'vote') return crowdVote(req, env, c[1])
+      if (req.method === 'GET' && (c = p.match(/^\/api\/crowd\/([A-Za-z0-9._-]{1,100})\/mine$/))) return crowdMine(req, env, c[1])
       if (p.startsWith('/api/owner/')) {
         const a = await ownerOk(req, env)
         if (a === 'no-key') return fail(401, 'This kit has no owner key yet. Press Make my owner key at the top of this page.')
@@ -820,6 +879,7 @@ input[type=password],input[type=text]{background:var(--panel2);border:1px solid 
 code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius:5px}
 select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 9px;font:inherit}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0}.card{margin:0;background:var(--panel2);border:1px solid var(--line);border-radius:10px;overflow:hidden}.card img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#111}.card figcaption{padding:6px 8px;font-size:13px}.card .row{margin:4px 0 0;gap:4px}.card button{padding:4px 8px;font-size:12px}
+textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 9px;font:inherit;font-size:13px;width:100%;box-sizing:border-box}.card input[type=text]{padding:4px 6px;font-size:12px}.card details{margin-top:4px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}details{margin:10px 0}summary{cursor:pointer}
 </style>
 <main>
 <h1>Wayward <span>crowd pack kit</span></h1>
@@ -864,12 +924,18 @@ A <b>Download as zip</b> button is on hold: whether it is added depends on how f
 <div class="row"><select id="cPack"><option value="">Pick a published pack…</option></select><button class="sub" id="cLoad">Open</button><span id="cLinks" class="dim"></span></div>
 <div id="cBody" hidden>
 <div class="row"><label><input type="checkbox" id="cOpen"> Take pictures from other people</label><label><input type="checkbox" id="cCheck"> I check each new picture before anyone sees it (suggested)</label></div>
-<div class="row"><span>Pictures one name may send a day</span><input type="text" id="cPerDay" style="width:70px"><span>Most pictures waiting at once</span><input type="text" id="cMax" style="width:70px"><button class="sub" id="cSave">Save</button></div>
+<div class="row"><span>Pictures one name may send a day</span><input type="text" id="cPerDay" style="width:70px"><span>Most pictures waiting at once</span><input type="text" id="cMax" style="width:70px"></div>
+<div class="two"><div><b>What you want drawn</b> <span class="dim">one picture key a line (or the start of one; the character id can be left off), like <code>task-serving__outfit-modest</code></span><textarea id="cWanted" rows="5"></textarea></div>
+<div><b>How to help</b> <span class="dim">shown on the gallery and in Guidepost: what you're after, style, what gets thrown out</span><textarea id="cHow" rows="5" placeholder="Boa Hancock, long straight black hair, snake earrings. Taproom scenes first. No extra fingers, no text."></textarea></div></div>
+<div class="row"><button class="sub" id="cSave">Save</button></div>
+<div id="cWantRows" class="dim"></div>
 <div class="row"><span id="cPreset" class="dim"></span><label class="btn" style="background:var(--panel2);color:var(--text);border:1px solid var(--line);font-weight:400">Upload preset.json<input type="file" id="cPresetFile" accept=".json,application/json" hidden></label></div>
-<h3 style="font-size:15px;margin:12px 0 4px">Waiting for you <span id="cWaitN" class="dim"></span></h3>
+<h3 style="font-size:15px;margin:12px 0 4px">New, waiting for you <span id="cWaitN" class="dim"></span></h3>
 <div class="row"><button class="sub" id="cShowAll">Let all of them through</button></div><div id="cWait" class="grid"></div>
 <h3 style="font-size:15px;margin:12px 0 4px">In the gallery, best first</h3>
 <div class="row"><span>Add each picture key's best one when it has at least</span><input type="text" id="cMin" value="3" style="width:50px"><span>more keeps than discards</span><button id="cWinners">Add the winners</button></div><div id="cOpenList" class="grid"></div>
+<details><summary><b>Set aside</b> <span id="cAsideN" class="dim"></span></summary><div id="cAside" class="grid"></div></details>
+<details><summary><b>Bad pictures</b> <span id="cBadN" class="dim"></span> <span class="dim">(the sender sees your note)</span></summary><div id="cBad" class="grid"></div></details>
 <h3 style="font-size:15px;margin:12px 0 4px">People who sent pictures</h3><div id="cPeople" class="dim"></div>
 </div><div id="cMsg" class="dim"></div></div>
 <div class="dim" style="font-size:13px">Everything this kit does is in its public code. It never sends anything anywhere except your own Cloudflare account.</div>
@@ -953,19 +1019,28 @@ async function cPic(id,ext){if(cUrls.has(id))return cUrls.get(id);const r=await 
 function cSay(t,bad){$('cMsg').innerHTML='<span class="'+(bad?'bad':'ok')+'">'+esc(t)+'</span>'}
 async function cFill(){const r=await (await fetch('/api/packs')).json();const k=Object.entries(r.packs||{});$('cPack').innerHTML='<option value="">Pick a published pack…</option>'+k.map(([id,p])=>'<option value="'+esc(id)+'"'+(id===cPack?' selected':'')+'>'+esc(p.name)+'</option>').join('')}
 const short=k=>String(k).split('__').slice(1).join(' · ')||k
-async function cCard(it,btns){const u=await cPic(it.id,it.ext);return '<figure class="card"><img src="'+esc(u)+'" alt=""><figcaption><b>'+esc(it.name)+'</b> <span class="dim">'+esc(short(it.key))+'</span>'+(it.state==='open'||it.state==='added'?'<br><span class="ok">'+it.up+' keep</span> · <span class="bad">'+it.down+' discard</span>':'')+(it.state==='added'?' · <span class="ok">in the pack</span>':'')+'<div class="row">'+btns+'</div></figcaption></figure>'}
+const B=(c,id,label,main)=>'<button'+(main?'':' class="sub"')+' data-c="'+c+'" data-id="'+id+'">'+label+'</button>'
+async function cCard(it,btns){const u=await cPic(it.id,it.ext);return '<figure class="card" data-id="'+it.id+'"><img src="'+esc(u)+'" alt=""><figcaption><b>'+esc(it.name)+'</b> <span class="dim">'+esc(short(it.key))+'</span>'
+ +(it.state==='open'||it.state==='added'?'<br><span class="ok">'+it.up+' keep</span> · <span class="bad">'+it.down+' discard</span>':'')+(it.state==='added'?' · <span class="ok">in the pack</span>':'')
+ +(it.sentNote?'<div class="dim">Sender: '+esc(it.sentNote)+'</div>':'')+(it.note?'<div>Your note: '+esc(it.note)+'</div>':'')
+ +'<div class="row">'+btns+'</div><details><summary class="dim">Note and prompt</summary><div class="dim">Note (the sender sees it)</div><input type="text" data-f="note" value="'+esc(it.note||'')+'"><div class="dim">Prompt (kept in preset.json when it goes in the pack)</div><textarea data-f="prompt" rows="4">'+esc(it.prompt||'')+'</textarea><div class="row">'+B('edit',it.id,'Save note and prompt')+'</div></details></figcaption></figure>'}
+async function cGrid(el,list,btns,none){el.innerHTML=list.length?(await Promise.all(list.slice(0,120).map(it=>cCard(it,btns(it))))).join(''):'<span class="dim">'+none+'</span>'}
 async function cLoad(){cPack=$('cPack').value;if(!cPack){$('cBody').hidden=true;return}
  try{cData=await cApi('crowd/'+cPack)}catch(e){$('cBody').hidden=true;return cSay(e.message,true)}
- const c=cData.config;$('cBody').hidden=false;$('cOpen').checked=c.open;$('cCheck').checked=c.check;$('cPerDay').value=c.perDay;$('cMax').value=c.inboxMax
+ const c=cData.config;$('cBody').hidden=false;$('cOpen').checked=c.open;$('cCheck').checked=c.check;$('cPerDay').value=c.perDay;$('cMax').value=c.inboxMax;$('cWanted').value=(c.wanted||[]).join('\\n');$('cHow').value=c.howTo||''
  $('cLinks').innerHTML='Gallery: <a target="_blank" rel="noopener" href="/crowd/'+esc(cPack)+'">'+esc(location.origin+'/crowd/'+cPack)+' ↗</a>'
+ $('cWantRows').innerHTML=(cData.wanted||[]).length?'<b>Wanted:</b> '+cData.wanted.map(w=>esc(w.line)+' <span class="'+(w.inPack?'ok':'bad')+'">('+w.inPack+' in the pack, '+w.sent+' sent)</span>').join(' · '):''
  $('cPreset').innerHTML=cData.preset?'<span class="ok">✓ This pack has a preset (preset.json).</span>':'<span class="bad">No preset yet.</span> People draw better matches with one: make it in Guidepost (Picture Review › Crowd packs › Make a preset), then upload it here or put it in the pack folder and publish.'
- const wait=cData.items.filter(i=>i.state==='waiting'),open=cData.items.filter(i=>i.state==='open'||i.state==='added').sort((a,b)=>(b.up-b.down)-(a.up-a.down))
- $('cWaitN').textContent='('+wait.length+')'
- $('cWait').innerHTML=wait.length?(await Promise.all(wait.slice(0,60).map(it=>cCard(it,'<button class="sub" data-c="show" data-id="'+it.id+'">Let through</button><button class="sub" data-c="reject" data-id="'+it.id+'">Throw out</button><button class="sub" data-c="block" data-p="'+esc(it.by)+'">Block '+esc(it.name)+'</button>')))).join(''):'<span class="dim">Nothing waiting.</span>'
- $('cOpenList').innerHTML=open.length?(await Promise.all(open.slice(0,120).map(it=>cCard(it,it.state==='added'?'':'<button data-c="add" data-id="'+it.id+'">Add to pack</button><button class="sub" data-c="reject" data-id="'+it.id+'">Throw out</button>')))).join(''):'<span class="dim">Nothing in the gallery yet.</span>'
+ const by=s=>cData.items.filter(i=>i.state===s),wait=by('waiting'),open=cData.items.filter(i=>i.state==='open'||i.state==='added').sort((a,b)=>(b.up-b.down)-(a.up-a.down))
+ $('cWaitN').textContent='('+wait.length+')';$('cAsideN').textContent='('+by('aside').length+')';$('cBadN').textContent='('+by('bad').length+')'
+ const blk=it=>'<button class="sub" data-c="block" data-p="'+esc(it.by)+'">Block '+esc(it.name)+'</button>'
+ await cGrid($('cWait'),wait,it=>B('show',it.id,'Let through',1)+B('aside',it.id,'Set aside')+B('bad',it.id,'Bad…')+B('reject',it.id,'Throw out')+blk(it),'Nothing new.')
+ await cGrid($('cOpenList'),open,it=>it.state==='added'?'':B('add',it.id,'Add to pack',1)+B('variant',it.id,'Add as a variant')+B('aside',it.id,'Set aside')+B('bad',it.id,'Bad…')+B('reject',it.id,'Throw out'),'Nothing in the gallery yet.')
+ await cGrid($('cAside'),by('aside'),it=>B('show',it.id,'Into the gallery')+B('add',it.id,'Add to pack')+B('variant',it.id,'Add as a variant')+B('reject',it.id,'Throw out'),'Nothing set aside.')
+ await cGrid($('cBad'),by('bad'),it=>B('show',it.id,'Not bad after all')+B('reject',it.id,'Throw out'),'No bad pictures.')
  $('cPeople').innerHTML=cData.people.length?cData.people.map(p=>'<div class="line">'+esc(p.name)+' · '+p.sent+' sent'+(p.blocked?' · <span class="bad">blocked</span> <button class="sub" data-c="unblock" data-p="'+esc(p.id)+'">Unblock</button>':' <button class="sub" data-c="block" data-p="'+esc(p.id)+'">Block</button>')+'</div>').join(''):'Nobody yet.'}
 $('cLoad').onclick=cLoad;$('cPack').onchange=cLoad
-$('cSave').onclick=async()=>{try{await cApi('crowd/'+cPack+'/config',{open:$('cOpen').checked,check:$('cCheck').checked,perDay:+$('cPerDay').value,inboxMax:+$('cMax').value});cSay('Saved.');cLoad()}catch(e){cSay(e.message,true)}}
+$('cSave').onclick=async()=>{try{await cApi('crowd/'+cPack+'/config',{open:$('cOpen').checked,check:$('cCheck').checked,perDay:+$('cPerDay').value,inboxMax:+$('cMax').value,wanted:$('cWanted').value.split('\\n').map(x=>x.trim()).filter(Boolean),howTo:$('cHow').value});cSay('Saved.');cLoad()}catch(e){cSay(e.message,true)}}
 $('cPresetFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await cApi('preset/'+cPack,JSON.parse((await f.text()).replace(/^﻿/,'')));cSay('Preset saved next to pack.json.');cLoad()}catch(er){cSay(er.message,true)}e.target.value=''}
 $('cShowAll').onclick=async()=>{const ids=cData.items.filter(i=>i.state==='waiting').map(i=>i.id);if(!ids.length)return;try{await cApi('crowd/'+cPack+'/decide',{do:'show',ids});cSay(ids.length+' let through.');cLoad()}catch(e){cSay(e.message,true)}}
 $('cWinners').onclick=async()=>{const min=+$('cMin').value||1,best=new Map()
@@ -973,10 +1048,13 @@ $('cWinners').onclick=async()=>{const min=+$('cMin').value||1,best=new Map()
  const ids=[...best.values()].map(i=>i.id);if(!ids.length)return cSay('No picture has that many more keeps yet.',true)
  if(!confirm('Add '+ids.length+' pictures to the pack as a new revision?'))return
  try{const j=await cApi('crowd/'+cPack+'/decide',{do:'add',ids});cSay('Revision '+j.revision+' is online: '+j.added+' added'+(j.replaced?', '+j.replaced+' replaced an older picture':'')+'.');cLoad();loadPacks()}catch(e){cSay(e.message,true)}}
-$('cBody').onclick=async e=>{const b=e.target.closest('button[data-c]');if(!b)return;const a=b.dataset.c
+$('cBody').onclick=async e=>{const b=e.target.closest('button[data-c]');if(!b)return;const a=b.dataset.c,card=b.closest('figure')
  if(a==='block'&&!confirm('Block this name? Their pictures that are not in the pack yet are thrown out.'))return
- try{const j=await cApi('crowd/'+cPack+'/decide',b.dataset.p?{do:a,person:b.dataset.p}:{do:a,ids:[b.dataset.id]})
-  cSay(a==='add'?(j.added?'Revision '+j.revision+' is online with that picture.':'That picture was already in the pack.'):'Done.');cLoad();if(a==='add')loadPacks()}catch(er){cSay(er.message,true)}}
+ let body=b.dataset.p?{do:a,person:b.dataset.p}:{do:a,ids:[b.dataset.id]}
+ if(a==='bad'){const n=prompt('Why is it bad? The sender sees this note (you can leave it empty).',card&&card.querySelector('[data-f=note]').value||'');if(n===null)return;body.note=n}
+ if(a==='edit'){body.note=card.querySelector('[data-f=note]').value;body.prompt=card.querySelector('[data-f=prompt]').value}
+ try{const j=await cApi('crowd/'+cPack+'/decide',body)
+  cSay(a==='add'||a==='variant'?(j.added?'Revision '+j.revision+' is online with that picture'+(a==='variant'?' as a new variant.':'.'):'That picture was already in the pack.'):a==='edit'?'Note and prompt saved.':'Done.');cLoad();if(j.added)loadPacks()}catch(er){cSay(er.message,true)}}
 cFill()
 runCheck();loadPacks()
 </script>`
@@ -996,6 +1074,7 @@ button.keep.on{background:#2f5a45;border-color:var(--ok)}button.discard.on{backg
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .card img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#111;cursor:zoom-in}.card figcaption{padding:7px 9px;font-size:13px}.card .row{margin:6px 0 0}
 code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius:5px}
+span.new{background:var(--accent);color:#17151a;border-radius:6px;padding:0 6px;font-size:11px;font-weight:700}
 #big{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;cursor:zoom-out}#big img{max-width:96vw;max-height:96vh}
 </style>
 <main>
@@ -1003,26 +1082,30 @@ code{word-break:break-all;background:var(--panel2);padding:1px 5px;border-radius
 <div class="dim" id="state"></div>
 <div class="box"><h2>Help draw this pack</h2>
 <div class="dim">Pictures are drawn on your own PC, with the pack's preset, and sent in from Guidepost. In the game: <b>Mods › Picture Review › Crowd packs</b>, paste this page's link, press <b>Load the preset</b>, draw pictures of her, then press <b>Send to pack</b> under the ones you like. The owner adds the best ones to the pack, with your name in its credits.</div>
-<div class="row">Link for Guidepost: <code id="glink"></code></div><div class="row dim">To play the pack: Image packs › Online URL › <code id="link"></code></div><div class="row" id="presetRow"></div></div>
+<div id="how" class="row" style="white-space:pre-wrap"></div><div id="want" class="dim"></div><div class="row">Link for Guidepost: <code id="glink"></code></div><div class="dim">Drawing and sending need a PC (the pictures are drawn there). Looking and voting work anywhere, phones too.</div><div class="row dim">To play the pack: Image packs › Online URL › <code id="link"></code></div><div class="row" id="presetRow"></div></div>
 <div class="row"><b>Vote:</b><span class="dim">keep the ones that look right for the pack, discard the rest. One vote per picture; press again to take it back.</span><span style="flex:1"></span>
 <select id="sort"><option value="new">Newest first</option><option value="best">Most keeps first</option><option value="few">Fewest votes first</option></select>
-<select id="show"><option value="open">Up for votes</option><option value="added">Already in the pack</option><option value="all">All</option></select></div>
+<select id="show"><option value="open">Up for votes</option><option value="new">New since my last visit</option><option value="added">Already in the pack</option><option value="all">All</option></select></div>
 <div id="grid" class="grid"></div><div id="msg" class="dim"></div>
 <div class="dim" style="font-size:13px;margin-top:16px">Hosted on the pack owner's own Cloudflare account with the Wayward crowd pack kit (by ExTendZone).</div>
 </main><div id="big" hidden><img alt=""></div>
 <script>
 const $=id=>document.getElementById(id),pack=location.pathname.split('/')[2],esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
-let D=null,mine={};try{mine=JSON.parse(localStorage.getItem('crowd-votes-'+pack)||'{}')}catch(e){}
+let D=null,mine={},seen='';try{seen=localStorage.getItem('crowd-seen-'+pack)||'';localStorage.setItem('crowd-seen-'+pack,new Date().toISOString())}catch(e){}
+try{mine=JSON.parse(localStorage.getItem('crowd-votes-'+pack)||'{}')}catch(e){}
 const short=k=>String(k).split('__').slice(1).filter(x=>!/^v-[0-9]+$/.test(x)).join(' · ')
 async function load(){const r=await fetch('/api/crowd/'+pack);D=await r.json();if(!r.ok){$('name').textContent='No such pack';$('msg').textContent=D.error||'';return}
  document.title=D.name+' crowd gallery';$('name').textContent=D.name;$('link').textContent=D.packUrl;$('glink').textContent=D.gallery
  $('state').innerHTML=D.open?'<span class="ok">Taking pictures</span> (up to '+D.perDay+' a day from one name'+(D.check?'; the owner checks each one before it shows here':'')+').'+(D.waiting?' '+D.waiting+' waiting for the owner.':''):'Not taking new pictures right now. You can still vote.'
+ $('how').textContent=D.howTo?'From the pack owner: '+D.howTo:''
+ $('want').innerHTML=(D.wanted||[]).length?'<b>Wanted:</b> '+D.wanted.map(w=>esc(w.line)+(w.inPack?' <span class="ok">(has '+w.inPack+')</span>':' <span class="bad">(none yet)</span>')).join(' · '):''
  $('presetRow').innerHTML=D.preset?'Preset (workflow, LoRAs, prompts): <a href="'+esc(D.preset)+'" target="_blank" rel="noopener">preset.json</a>':'<span class="dim">This pack has no preset yet.</span>'
  draw()}
+const isNew=i=>!!seen&&String(i.at)>seen
 function draw(){const s=$('sort').value,w=$('show').value
- let L=D.items.filter(i=>w==='all'||i.state===w)
+ let L=D.items.filter(i=>w==='all'||i.state===w||(w==='new'&&i.state==='open'&&isNew(i)))
  L.sort(s==='best'?(a,b)=>(b.up-b.down)-(a.up-a.down):s==='few'?(a,b)=>(a.up+a.down)-(b.up+b.down):(a,b)=>String(b.at).localeCompare(String(a.at)))
- $('grid').innerHTML=L.map(i=>'<figure class="card"><img loading="lazy" src="/crowd/'+pack+'/pic/'+i.id+'" alt="" title="'+esc(i.prompt||'')+'"><figcaption><b>'+esc(i.name)+'</b><br><span class="dim">'+esc(short(i.key))+'</span>'
+ $('grid').innerHTML=L.map(i=>'<figure class="card"><img loading="lazy" src="/crowd/'+pack+'/pic/'+i.id+'" alt="" title="'+esc(i.prompt||'')+'"><figcaption>'+(isNew(i)?'<span class="new">New</span> ':'')+'<b>'+esc(i.name)+'</b><br><span class="dim">'+esc(short(i.key))+'</span>'
   +(i.state==='added'?'<div class="ok">✓ In the pack</div>':'<div class="row"><button class="keep'+(mine[i.id]==='keep'?' on':'')+'" data-v="keep" data-id="'+i.id+'">👍 Keep '+i.up+'</button><button class="discard'+(mine[i.id]==='discard'?' on':'')+'" data-v="discard" data-id="'+i.id+'">👎 '+i.down+'</button></div>')+'</figcaption></figure>').join('')
  $('msg').textContent=L.length?'':'Nothing here yet.'}
 $('grid').onclick=async e=>{const im=e.target.closest('img');if(im){$('big').firstChild.src=im.src;$('big').hidden=false;return}
