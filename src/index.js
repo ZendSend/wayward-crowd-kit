@@ -886,9 +886,9 @@ textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text)
 <div class="dim">Your own pack hosting, on your own Cloudflare account. Version <b id="ver">…</b></div>
 <div class="box" id="quickBox" hidden><h2>Quick setup</h2>
 <div class="dim">One paste, and the kit does the rest: makes your picture storage, links it, and makes your owner key. All in this page, on your own account.</div>
-<ol class="dim steps"><li><a href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Wayward%20kit%20setup%20%28delete%20after%29" target="_blank" rel="noopener">Make a setup token ↗</a> (opens Cloudflare, already filled in) › <b>Continue to summary</b> › <b>Create Token</b> › <b>Copy</b>.</li>
+<ol class="dim steps"><li><a href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Wayward%20kit%20setup%20%28delete%20after%29" target="_blank" rel="noopener">Make a setup token ↗</a> (opens Cloudflare, already filled in) › <b>Continue to summary</b> › <b>Create Token</b> › <b>Copy</b>. Before that, under <b>TTL</b>, set the <b>End Date</b> to tomorrow so the token switches itself off.</li>
 <li>Paste it here and press <b>Set up my kit</b>.</li>
-<li>Afterwards, delete the token: <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens ↗</a> › <b>Wayward kit setup</b> › ⋯ › <b>Delete</b>. The kit never keeps it.</li></ol>
+<li>No end date set? Delete the token afterwards: <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens ↗</a> › <b>Wayward kit setup</b> › ⋯ › <b>Delete</b>. The kit never keeps it.</li></ol>
 <div class="row"><input type="password" id="qsToken" placeholder="Paste the setup token" autocomplete="off"><button id="qsGo">Set up my kit</button></div>
 <div id="qsMsg" class="dim"></div>
 <div class="row" id="qsKeyRow" hidden><input type="text" id="qsKey" readonly><button class="sub" id="qsCopy">Copy</button></div></div>
@@ -917,8 +917,7 @@ textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text)
 <div class="box"><h2>3. A download for sharing <span class="dim" style="font-size:13px;font-weight:normal">(on hold)</span></h2>
 <div class="dim">The link above is for <b>playing</b>: the game reads it live, and players pick up each new revision from the same link. It is not a download, and there is no zip behind it.<br>
 For forums such as F95zone, share a <b>normal zip</b> as well: zip your pack folder, upload it to a file host the forum allows (for example Mega or Gofile), and post that link with this one beside it. Upload a new zip now and then; a zip that keeps changing behind one link would be confusing.<br>
-A <b>Download as zip</b> button is on hold: whether it is added depends on how forums and owners end up sharing packs. For now, zip the same folder you publish from.</div>
-<div class="row"><button disabled title="On hold">Download as zip</button></div></div>
+A <b>Download as zip</b> button is on hold: whether it is added depends on how forums and owners end up sharing packs. For now, zip the same folder you publish from.</div></div>
 <div class="box"><h2>4. Crowd: let others draw for a pack</h2>
 <div class="dim">Other players draw pictures for your pack on their own PCs, with your pack's <b>preset</b> (workflow, LoRAs and prompts, in <code>preset.json</code> next to pack.json). They send them in from Guidepost's Picture Review. Everyone can vote <b>keep</b> or <b>discard</b> in the pack's public gallery, and you add the winners to the pack with one click. Nothing is shown to anyone until you let it through, unless you turn that off.</div>
 <div class="row"><select id="cPack"><option value="">Pick a published pack…</option></select><button class="sub" id="cLoad">Open</button><span id="cLinks" class="dim"></span></div>
@@ -994,7 +993,7 @@ $('qsGo').onclick=async()=>{const t=$('qsToken').value.trim();if(!t){$('qsMsg').
   if(!r.ok){show('<span class="bad">'+esc(j.error||'Something went wrong.')+'</span>');return}
   (j.steps||[]).forEach(s=>{if(!done.includes(s))done.push(s)})
   if(j.key){$('qsKey').value=j.key;$('qsKeyRow').hidden=false;$('pw').value=j.key;try{localStorage.setItem('wayward-kit-owner-key',j.key)}catch(e){}}
-  if(j.next==='done'){$('qsToken').value='';show(j.key?'<b>That&#39;s your owner key above: copy it into your password manager now. It is not shown again.</b> Now delete the setup token (step 3).':'All set. Now delete the setup token (step 3).');runCheck();return}
+  if(j.next==='done'){$('qsToken').value='';show(j.key?'<b>That&#39;s your owner key above: copy it into your password manager now. It is not shown again.</b> The setup token switches itself off tomorrow if you set an end date; otherwise delete it (step 3).':'All set. The setup token switches itself off tomorrow if you set an end date; otherwise delete it (step 3).');runCheck();return}
   show('Starting your kit with its storage… (a few seconds)');await new Promise(z=>setTimeout(z,3000))}
   show('<span class="bad">Your kit is taking long to restart. Press Set up my kit again in a minute.</span>')}
  catch(e){show('<span class="bad">'+esc(e.message)+'</span>')}finally{$('qsGo').disabled=false}}

@@ -30,7 +30,7 @@ Open your Worker's address (shown at the end, like `https://wayward-crowd-kit.<y
 
 ## Free limits
 
-R2: 10 GB storage, 1 million writes and 10 million reads a month, downloads free. Workers: 100,000 requests a day. A 30,000-picture pack shrunk to WebP quality 78 is about 1.5 GB. The free r2.dev address is rate-limited by Cloudflare and has no cache; a busy pack can add its own domain later.
+R2: 10 GB storage, 1 million writes and 10 million reads a month, downloads free. Workers: 100,000 requests a day. A 30,000-picture pack shrunk to WebP quality 78 is about 1.5 GB. The free r2.dev address is rate-limited by Cloudflare and has no cache; a busy pack can add its own domain later. Workers on the free plan stop for the day instead of charging; R2 bills its card past the free amount. Full costs, how you'd go over, caching and a budget alert: [What it costs](docs/OWNER-GUIDE.md#what-it-costs-almost-always-nothing).
 
 ## Remove everything
 

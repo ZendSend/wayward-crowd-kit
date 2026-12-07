@@ -8,14 +8,16 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 
 **Time:** about 5 minutes, once (plus checking your email). After that, updating is: pick folder › Publish.
 
+Every feature below was tested live, step by step, with screenshots: [Walkthrough](WALKTHROUGH.md).
+
 ## The easy way: the installer (about 5 minutes)
 
 1. [Sign up](https://dash.cloudflare.com/sign-up) or [log in](https://dash.cloudflare.com/login) to Cloudflare (see step 1 below if you're new).
 2. Turn on R2: [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › **Add R2 subscription** ($0).
 3. Open the **[kit installer](https://wayward-kit-installer.imagepack.workers.dev)**.
-4. Press **Make a setup token** there › **Continue to summary** › **Create Token** › **Copy**.
+4. Press **Make a setup token** there. On the Cloudflare page, under **TTL**, set **End Date** to tomorrow so the token switches itself off. Then **Continue to summary** › **Create Token** › **Copy**.
 5. Type a name for your kit (like `hancock-kit`), paste the token, press **Set up my kit**. It makes your picture storage, puts the kit on your account, turns on its address and makes your **owner key**, and shows each step with a ✓.
-6. Save the owner key (shown once), then delete the token: [API Tokens](https://dash.cloudflare.com/profile/api-tokens) › *Wayward kit setup* › ⋯ › **Delete**.
+6. Save the owner key (shown once). You can change it or get a new one any time (see [Your owner key](#your-owner-key)). For the token, delete it now, or leave it and it switches itself off tomorrow. To delete it: [API Tokens](https://dash.cloudflare.com/profile/api-tokens) › *Wayward kit setup* › ⋯ › **Delete**.
 7. Open your kit with the link it shows and **publish your pack** (step 6 below).
 
 ![The installer, done: every step ticked and the owner key shown](img/i1-installer.jpg)
@@ -44,7 +46,7 @@ The same result, done in Cloudflare's dashboard yourself:
 | Turn on R2 | Makes your owner key (Quick setup) |
 | Make the Worker | Checks its own setup and shows what's missing, with a fix link |
 | Paste the kit code | Checks your pack against the game's rules before publishing |
-| Make a setup token (one click, prefilled), paste it, then delete it | Uploads only new or changed pictures, serves them to players, and gives you the `pack.json` link |
+| Make a setup token (one click, prefilled), paste it (it expires by itself the next day) | Uploads only new or changed pictures, serves them to players, and gives you the `pack.json` link |
 
 Turning on R2 is a $0 checkout that Cloudflare only lets the account owner do, and a Worker can't exist before you make it, so those steps stay yours. Everything happens in your browser: nothing to install and no terminal, on Windows, Mac or Linux. If you already have GitHub, the optional [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md) is another way.
 
@@ -92,10 +94,10 @@ Already have a Cloudflare account? Just log in and go to step 2.
 
 Press **Visit** on your Worker. Your kit page opens and checks itself (storage isn't there yet, that's fine). At the top is **Quick setup**:
 
-1. Press **Make a setup token**. Cloudflare opens with the token already filled in (name *Wayward kit setup*, two permissions: R2 storage and Workers scripts). Press **Continue to summary** › **Create Token** › **Copy**.
+1. Press **Make a setup token**. Cloudflare opens with the token already filled in (name *Wayward kit setup*, two permissions: R2 storage and Workers scripts). Under **TTL**, set **End Date** to tomorrow, then press **Continue to summary** › **Create Token** › **Copy**.
 2. Back on your kit page, paste it and press **Set up my kit**. In a few seconds the kit makes your picture bucket (named after your kit, like `hancock-kit-pics`), links it, restarts, and makes your **owner key**.
 3. Copy the owner key into your password manager. It's shown only this once, and this browser remembers it.
-4. Delete the setup token: [API Tokens](https://dash.cloudflare.com/profile/api-tokens) › *Wayward kit setup* › ⋯ › **Delete**. The kit never keeps it, but a token you don't need shouldn't stay around.
+4. The setup token switches itself off tomorrow. If you skipped the end date, delete it: [API Tokens](https://dash.cloudflare.com/profile/api-tokens) › *Wayward kit setup* › ⋯ › **Delete**. The kit never keeps it either way.
 
 ![Quick setup on the kit page](img/q1-quick-setup.jpg)
 
@@ -151,12 +153,51 @@ Nobody's graphics card is used but the drawer's own. Players draw on their PCs w
 ## Your owner key
 
 - **Change it:** kit page › **Your owner key** › **Change my owner key**. You get a new key once; the old one stops working.
-- **Lost it:** [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › delete `kit-owner.json` › open your kit page (it makes a new `kit-claim-code.txt`) › type the new claim code › **Make my owner key**.
+- **Lost it, the easy way:** [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your `<name>-pics` bucket › delete `kit-owner.json` › run the [installer](https://wayward-kit-installer.imagepack.workers.dev) again with the same kit name and a new setup token. It makes a new key and keeps your pictures.
+- **Lost it, by hand:** [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › delete `kit-owner.json` › open your kit page (it makes a new `kit-claim-code.txt`) › type the new claim code › **Make my owner key**.
 - **Your own password instead:** your kit page's **Open this Worker's Settings** link, or [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Variables and secrets › **+ Add variable** › Type **Secret**, name `OWNER_KEY` › Deploy. It replaces the made key.
 
 ## Sharing on forums
 
 The link is for **playing**: the game reads it live. For forums such as F95zone, also share a normal zip of your pack folder on a host the forum allows (for example Mega or Gofile), with this link beside it.
+
+## What it costs (almost always nothing)
+
+Checked against Cloudflare's pricing pages on 7 Dec 2026. Prices can change, so the links are below.
+
+**Free every month:**
+
+| | Free amount | Past the free amount |
+|---|---|---|
+| R2 storage (your pictures) | 10 GB | $0.015 per GB a month (an extra 10 GB is $0.15) |
+| R2 writes (each picture you publish) | 1 million | $4.50 per million |
+| R2 reads (each picture a player loads) | 10 million | $0.36 per million |
+| R2 downloads (bandwidth) | free, no limit | free |
+| Worker requests (the kit page and picture links) | 100,000 a day | the Worker stops for the day (error 1027); it isn't charged |
+
+Sources: [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+
+**Workers and R2 behave differently when you go over:**
+- **Workers on the free plan never charge.** Past 100,000 requests in a day the kit stops answering until midnight UTC, then works again. You'd only pay if you chose the Workers Paid plan yourself ($5 a month, 10 million requests).
+- **R2 does charge past its free amount.** Turning on R2 puts a card on file, and anything over the free amount is billed to it at the end of the month. That's why it's worth setting the alert below.
+
+**How you could go over (unlikely):**
+- **Storage:** about 10 GB of pictures. Shrunk to WebP, a 30,000-picture pack is about 1.5 GB, so you'd need several huge packs or full-size PNGs. Even 20 GB costs $0.15 a month.
+- **Reads:** 10 million picture loads in a month, about 330,000 a day. Before that, the 100,000-a-day Worker limit stops picture links that go through the kit, so a normal kit can't reach it. Only a public r2.dev address (By hand, if you added one) skips that limit.
+- **Writes:** 1 million publishes of new or changed pictures in a month. Re-publishing skips pictures that didn't change.
+- **Bots or a hugely popular pack:** the realistic way to hit the daily Worker limit. The kit just pauses for the rest of the day.
+
+**Why it stays small: caching.**
+- **The game keeps what it downloads.** With the game's helper running, each online picture is downloaded once and kept on the player's computer (up to 2 GB, oldest removed first), and it works offline after that. A player who sees the same picture a hundred times costs you one read. On a phone or the web version there's no helper, so the browser's own cache does this job.
+- **The kit marks pictures as never-changing** (`Cache-Control: immutable`, one year), so browsers don't ask again. A changed picture gets a new name, so players still get updates.
+- **Cloudflare's edge cache works fully only on your own domain.** On a workers.dev address, each new player's first load of a picture comes from storage. That's fine for a normal pack. If a pack gets really busy, put the kit on a domain you own (Worker › Settings › Domains & Routes).
+
+Why an end date and not a link that sets it for you: Cloudflare's prefilled token links can fill in only the name and permissions, not the expiry ([token template docs](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/)). So picking the date is one click on the form.
+
+**Keep an eye on it (about 2 minutes, once):**
+1. Get an email before you're charged anything: [Billing](https://dash.cloudflare.com/?to=/:account/billing) › **Billable Usage** › **Create budget alert**, set to $1.
+2. See your storage and reads: [R2 overview](https://dash.cloudflare.com/?to=/:account/r2/overview).
+3. See your Worker requests per day: [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your kit › **Metrics**.
 
 ## By hand (if Quick setup doesn't work)
 
