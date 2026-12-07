@@ -359,7 +359,7 @@ async function servePackFile(req, env, p) {
 // Limits that keep it calm: pictures only (WebP, PNG, JPEG, 1.9 MB), a picture key that belongs to the pack's
 // character, a daily limit per contributor and per connection, a cap on pictures waiting, the owner checks new
 // pictures before anyone sees them (on by default), and one vote per connection per picture.
-const CROWD_DEFAULTS = { open: false, check: true, perDay: 20, inboxMax: 300, wanted: [], howTo: '' }
+const CROWD_DEFAULTS = { open: false, check: true, perDay: 20, inboxMax: 300, newNames: 5, wanted: [], howTo: '' }
 // item states: waiting (owner hasn't looked), open (in the gallery for votes), aside (kept for later, only the owner
 // sees it), bad (a bad picture, kept with the owner's note so the sender can see why), added (in the pack), out (thrown out)
 const KEY_RE = /^[A-Za-z0-9._-]{1,300}$/
@@ -447,7 +447,7 @@ function wantedRows(cfg, pj, items) {
     return { line, key: full, inPack: keys.filter(k => k.startsWith(full)).length, sent: items.filter(i => i.key.startsWith(full) && i.state !== 'out' && i.state !== 'bad').length }
   })
 }
-const crowdItem = it => ({ id: it.id, key: it.key, name: it.name, at: it.at, state: it.state, up: it.up || 0, down: it.down || 0, bytes: it.bytes, prompt: it.prompt || '' })
+const crowdItem = it => ({ id: it.id, key: it.key, name: it.name, at: it.at, state: it.state, up: it.up || 0, down: it.down || 0, bytes: it.bytes, prompt: it.prompt || '', shownAt: it.shownAt || (it.state === 'open' || it.state === 'added' ? it.at : null) })
 
 // GET /api/crowd/<pack>: what anyone may see: the pack, whether it takes pictures, its preset, and the gallery
 async function crowdInfo(env, pack, origin) {
@@ -480,7 +480,7 @@ async function crowdJoin(req, env, pack) {
   const b = await req.json().catch(() => ({}))
   const name = String(b.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40)
   if (name.length < 2) return fail(400, 'Type a name to be credited with (2 to 40 letters).')
-  if (!(await countToday(env, pack, 'join', await connHash(req, env), 5))) return fail(429, 'Too many new names from this connection today. Try again tomorrow.')
+  if (!(await countToday(env, pack, 'join', await connHash(req, env), cfg.newNames || CROWD_DEFAULTS.newNames))) return fail(429, 'Too many new names from this connection today. Try again tomorrow.')
   const id = randomId().slice(0, 16), secret = randomId() + randomId()
   const sha = await sha256Hex(new TextEncoder().encode(secret))
   const root = await crowdRoot(env)
@@ -534,11 +534,11 @@ async function crowdSend(req, env, pack) {
   await env.PICS.put(dir + 'pic/' + id + '.' + ext, buf, { httpMetadata: { contentType: type, cacheControl: 'no-cache' } })
   const prompt = String(form.get('prompt') || '').slice(0, 4000)
   const sentNote = String(form.get('note') || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 500)
-  const state = cfg.check ? 'waiting' : 'open'
+  const state = cfg.check ? 'waiting' : 'open', now = new Date().toISOString()
   await updateJson(env, dir + 'index.json', idx => {
     idx = idx || { items: {} }
     if (idx.items[id]) return undefined
-    idx.items[id] = { id, sha, key, ext, bytes: buf.byteLength, by: who.id, name: who.name, at: new Date().toISOString(), state, up: 0, down: 0, prompt, sentNote }
+    idx.items[id] = { id, sha, key, ext, bytes: buf.byteLength, by: who.id, name: who.name, at: now, shownAt: state === 'open' ? now : null, state, up: 0, down: 0, prompt, sentNote }
     return idx
   })
   await updateJson(env, dir + 'people.json', p => { if (p && p[who.id]) { p[who.id].sent = (p[who.id].sent || 0) + 1; return p } })
@@ -624,6 +624,7 @@ async function crowdSetConfig(req, env, pack) {
     c = Object.assign({}, CROWD_DEFAULTS, c || {})
     if (typeof b.open === 'boolean') c.open = b.open
     if (typeof b.check === 'boolean') c.check = b.check
+    if (b.newNames != null) c.newNames = Math.max(1, Math.min(100, Math.round(+b.newNames) || CROWD_DEFAULTS.newNames))
     if (Array.isArray(b.wanted)) c.wanted = [...new Set(b.wanted.map(x => String(x).trim()).filter(x => KEY_RE.test(x)))].slice(0, 300)
     if (typeof b.howTo === 'string') c.howTo = b.howTo.slice(0, 4000)
     if (b.perDay != null) c.perDay = Math.max(1, Math.min(200, Math.round(+b.perDay) || CROWD_DEFAULTS.perDay))
@@ -669,6 +670,8 @@ async function crowdDecide(req, env, pack, origin) {
     const to = { show: 'open', reject: 'out', aside: 'aside', bad: 'bad' }[act]
     await updateJson(env, dir + 'index.json', idx => {
       for (const id of ids) if (idx && idx.items[id] && idx.items[id].state !== 'added') {
+        // "New" in the gallery counts from when a picture went up for votes, not from when it was sent
+        if (to === 'open' && idx.items[id].state !== 'open') idx.items[id].shownAt = new Date().toISOString()
         idx.items[id].state = to
         if (note != null) idx.items[id].note = note
       }
@@ -923,7 +926,7 @@ A <b>Download as zip</b> button is on hold: whether it is added depends on how f
 <div class="row"><select id="cPack"><option value="">Pick a published pack…</option></select><button class="sub" id="cLoad">Open</button><span id="cLinks" class="dim"></span></div>
 <div id="cBody" hidden>
 <div class="row"><label><input type="checkbox" id="cOpen"> Take pictures from other people</label><label><input type="checkbox" id="cCheck"> I check each new picture before anyone sees it (suggested)</label></div>
-<div class="row"><span>Pictures one name may send a day</span><input type="text" id="cPerDay" style="width:70px"><span>Most pictures waiting at once</span><input type="text" id="cMax" style="width:70px"></div>
+<div class="row"><span>Pictures one name may send a day</span><input type="text" id="cPerDay" style="width:70px"><span>Most pictures waiting at once</span><input type="text" id="cMax" style="width:70px"><span>New names from one connection a day</span><input type="text" id="cNames" style="width:60px" title="Stops one person making many names. Raise it while you test your own kit."></div>
 <div class="two"><div><b>What you want drawn</b> <span class="dim">one picture key a line (or the start of one; the character id can be left off), like <code>task-serving__outfit-modest</code></span><textarea id="cWanted" rows="5"></textarea></div>
 <div><b>How to help</b> <span class="dim">shown on the gallery and in Guidepost: what you're after, style, what gets thrown out</span><textarea id="cHow" rows="5" placeholder="Boa Hancock, long straight black hair, snake earrings. Taproom scenes first. No extra fingers, no text."></textarea></div></div>
 <div class="row"><button class="sub" id="cSave">Save</button></div>
@@ -1026,7 +1029,7 @@ async function cCard(it,btns){const u=await cPic(it.id,it.ext);return '<figure c
 async function cGrid(el,list,btns,none){el.innerHTML=list.length?(await Promise.all(list.slice(0,120).map(it=>cCard(it,btns(it))))).join(''):'<span class="dim">'+none+'</span>'}
 async function cLoad(){cPack=$('cPack').value;if(!cPack){$('cBody').hidden=true;return}
  try{cData=await cApi('crowd/'+cPack)}catch(e){$('cBody').hidden=true;return cSay(e.message,true)}
- const c=cData.config;$('cBody').hidden=false;$('cOpen').checked=c.open;$('cCheck').checked=c.check;$('cPerDay').value=c.perDay;$('cMax').value=c.inboxMax;$('cWanted').value=(c.wanted||[]).join('\\n');$('cHow').value=c.howTo||''
+ const c=cData.config;$('cBody').hidden=false;$('cOpen').checked=c.open;$('cCheck').checked=c.check;$('cPerDay').value=c.perDay;$('cMax').value=c.inboxMax;$('cNames').value=c.newNames||5;$('cWanted').value=(c.wanted||[]).join('\\n');$('cHow').value=c.howTo||''
  $('cLinks').innerHTML='Gallery: <a target="_blank" rel="noopener" href="/crowd/'+esc(cPack)+'">'+esc(location.origin+'/crowd/'+cPack)+' ↗</a>'
  $('cWantRows').innerHTML=(cData.wanted||[]).length?'<b>Wanted:</b> '+cData.wanted.map(w=>esc(w.line)+' <span class="'+(w.inPack?'ok':'bad')+'">('+w.inPack+' in the pack, '+w.sent+' sent)</span>').join(' · '):''
  $('cPreset').innerHTML=cData.preset?'<span class="ok">✓ This pack has a preset (preset.json).</span>':'<span class="bad">No preset yet.</span> People draw better matches with one: make it in Guidepost (Picture Review › Crowd packs › Make a preset), then upload it here or put it in the pack folder and publish.'
@@ -1039,7 +1042,7 @@ async function cLoad(){cPack=$('cPack').value;if(!cPack){$('cBody').hidden=true;
  await cGrid($('cBad'),by('bad'),it=>B('show',it.id,'Not bad after all')+B('reject',it.id,'Throw out'),'No bad pictures.')
  $('cPeople').innerHTML=cData.people.length?cData.people.map(p=>'<div class="line">'+esc(p.name)+' · '+p.sent+' sent'+(p.blocked?' · <span class="bad">blocked</span> <button class="sub" data-c="unblock" data-p="'+esc(p.id)+'">Unblock</button>':' <button class="sub" data-c="block" data-p="'+esc(p.id)+'">Block</button>')+'</div>').join(''):'Nobody yet.'}
 $('cLoad').onclick=cLoad;$('cPack').onchange=cLoad
-$('cSave').onclick=async()=>{try{await cApi('crowd/'+cPack+'/config',{open:$('cOpen').checked,check:$('cCheck').checked,perDay:+$('cPerDay').value,inboxMax:+$('cMax').value,wanted:$('cWanted').value.split('\\n').map(x=>x.trim()).filter(Boolean),howTo:$('cHow').value});cSay('Saved.');cLoad()}catch(e){cSay(e.message,true)}}
+$('cSave').onclick=async()=>{try{await cApi('crowd/'+cPack+'/config',{open:$('cOpen').checked,check:$('cCheck').checked,perDay:+$('cPerDay').value,inboxMax:+$('cMax').value,newNames:+$('cNames').value,wanted:$('cWanted').value.split('\\n').map(x=>x.trim()).filter(Boolean),howTo:$('cHow').value});cSay('Saved.');cLoad()}catch(e){cSay(e.message,true)}}
 $('cPresetFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await cApi('preset/'+cPack,JSON.parse((await f.text()).replace(/^﻿/,'')));cSay('Preset saved next to pack.json.');cLoad()}catch(er){cSay(er.message,true)}e.target.value=''}
 $('cShowAll').onclick=async()=>{const ids=cData.items.filter(i=>i.state==='waiting').map(i=>i.id);if(!ids.length)return;try{await cApi('crowd/'+cPack+'/decide',{do:'show',ids});cSay(ids.length+' let through.');cLoad()}catch(e){cSay(e.message,true)}}
 $('cWinners').onclick=async()=>{const min=+$('cMin').value||1,best=new Map()
@@ -1100,10 +1103,10 @@ async function load(){const r=await fetch('/api/crowd/'+pack);D=await r.json();i
  $('want').innerHTML=(D.wanted||[]).length?'<b>Wanted:</b> '+D.wanted.map(w=>esc(w.line)+(w.inPack?' <span class="ok">(has '+w.inPack+')</span>':' <span class="bad">(none yet)</span>')).join(' · '):''
  $('presetRow').innerHTML=D.preset?'Preset (workflow, LoRAs, prompts): <a href="'+esc(D.preset)+'" target="_blank" rel="noopener">preset.json</a>':'<span class="dim">This pack has no preset yet.</span>'
  draw()}
-const isNew=i=>!!seen&&String(i.at)>seen
+const isNew=i=>!!seen&&String(i.shownAt||i.at)>seen
 function draw(){const s=$('sort').value,w=$('show').value
  let L=D.items.filter(i=>w==='all'||i.state===w||(w==='new'&&i.state==='open'&&isNew(i)))
- L.sort(s==='best'?(a,b)=>(b.up-b.down)-(a.up-a.down):s==='few'?(a,b)=>(a.up+a.down)-(b.up+b.down):(a,b)=>String(b.at).localeCompare(String(a.at)))
+ L.sort(s==='best'?(a,b)=>(b.up-b.down)-(a.up-a.down):s==='few'?(a,b)=>(a.up+a.down)-(b.up+b.down):(a,b)=>String(b.shownAt||b.at).localeCompare(String(a.shownAt||a.at)))
  $('grid').innerHTML=L.map(i=>'<figure class="card"><img loading="lazy" src="/crowd/'+pack+'/pic/'+i.id+'" alt="" title="'+esc(i.prompt||'')+'"><figcaption>'+(isNew(i)?'<span class="new">New</span> ':'')+'<b>'+esc(i.name)+'</b><br><span class="dim">'+esc(short(i.key))+'</span>'
   +(i.state==='added'?'<div class="ok">✓ In the pack</div>':'<div class="row"><button class="keep'+(mine[i.id]==='keep'?' on':'')+'" data-v="keep" data-id="'+i.id+'">👍 Keep '+i.up+'</button><button class="discard'+(mine[i.id]==='discard'?' on':'')+'" data-v="discard" data-id="'+i.id+'">👎 '+i.down+'</button></div>')+'</figcaption></figure>').join('')
  $('msg').textContent=L.length?'':'Nothing here yet.'}

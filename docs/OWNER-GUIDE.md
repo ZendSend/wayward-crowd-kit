@@ -148,7 +148,7 @@ Nobody's graphics card is used but the drawer's own. Players draw on their PCs w
 ![The public gallery: keep or discard](img/c1-gallery.png)
 ![Your crowd box: waiting pictures, votes, people](img/c2-owner-crowd.png)
 
-**What stops abuse:** only WebP, PNG or JPEG up to 1.9 MB; only picture keys of your pack's character; a daily limit per name (you set it) and per connection; a cap on pictures waiting; your check before anything shows; **Block** throws out everything of that name not yet in the pack; one vote per connection per picture. The inbox sits in a bucket folder with a random name, so your bucket's public address can't show it. Your owner key is never sent to players.
+**What stops abuse:** only WebP, PNG or JPEG up to 1.9 MB; only picture keys of your pack's character; a daily limit per name (you set it) and per connection; at most 5 new names a day from one connection (you can change it: raise it while you test your own kit); a cap on pictures waiting; your check before anything shows; **Block** throws out everything of that name not yet in the pack; one vote per connection per picture. The inbox sits in a bucket folder with a random name, so your bucket's public address can't show it. Your owner key is never sent to players.
 
 ## Your owner key
 
