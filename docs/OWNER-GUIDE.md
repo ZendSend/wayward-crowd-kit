@@ -6,60 +6,47 @@ Tested for real on 6 December 2026, with Cloudflare's dark theme. The examples u
 
 **You need:** an email address, a card on file at Cloudflare (R2 asks for one, but it's **$0** up to 10 GB a month), and your pack folder with its `pack.json`.
 
-**Time:** about 10 minutes, once (plus checking your email). After that, updating is: pick folder › Publish.
+**Time:** about 5 minutes, once (plus checking your email). After that, updating is: pick folder › Publish.
+
+## The easy way: the installer (about 5 minutes)
+
+1. [Sign up](https://dash.cloudflare.com/sign-up) or [log in](https://dash.cloudflare.com/login) to Cloudflare (see step 1 below if you're new).
+2. Turn on R2: [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › **Add R2 subscription** ($0).
+3. Open the **[kit installer](https://wayward-kit-installer.imagepack.workers.dev)**.
+4. Press **Make a setup token** there › **Continue to summary** › **Create Token** › **Copy**.
+5. Type a name for your kit (like `hancock-kit`), paste the token, press **Set up my kit**. It makes your picture storage, puts the kit on your account, turns on its address and makes your **owner key**, and shows each step with a ✓.
+6. Save the owner key (shown once), then delete the token: [API Tokens](https://dash.cloudflare.com/profile/api-tokens) › *Wayward kit setup* › ⋯ › **Delete**.
+7. Open your kit with the link it shows and **publish your pack** (step 6 below).
+
+![The installer, done: every step ticked and the owner key shown](img/i1-installer.jpg)
+
+*How the token is used:* Cloudflare doesn't accept calls straight from web pages, so the installer passes each setup call on to Cloudflare for you. It only passes on the few calls setup needs, keeps nothing and logs nothing; its code is public in this repo (`installer/worker.js`). To update your kit's code later, run the installer again with the same name: your pictures and key stay.
+
+## Without the installer
+
+The same result, done in Cloudflare's dashboard yourself:
 
 | Step | What | Link |
 |---|---|---|
 | 1 | Sign up and log in to Cloudflare | [Sign up](https://dash.cloudflare.com/sign-up) · [Log in](https://dash.cloudflare.com/login) |
 | 2 | Turn on R2 (picture storage) | [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) |
-| 3 | Make a bucket for your pictures | [Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new) |
-| 4 | Make a Worker (your kit) | [Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) |
-| 5 | Paste the kit code into it | [Kit code](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js) |
-| 6 | Link the bucket to the Worker | [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Bindings |
-| 7 | Open your kit, make your owner key | Your Worker's **Visit** button |
-| 8 | Publish your pack | Your kit page |
-| 9 | Players add your link in the game | Game › Image packs |
+| 3 | Make a Worker (your kit) | [Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) |
+| 4 | Paste the kit code into it | [Kit code](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js) |
+| 5 | Open your kit › **Quick setup** (makes the storage and your owner key) | Your Worker's **Visit** button |
+| 6 | Publish your pack | Your kit page |
+| 7 | Players add your link in the game | Game › Image packs |
 
 ### What you do, and what the kit does for you
 
-| You do (once, by hand) | The kit does for you (every time) |
+| You do (once, in your browser) | The kit does for you |
 |---|---|
-| Sign up and log in | Checks its own setup and shows what's missing, with a fix link |
-| Turn on R2 | Makes your owner key |
-| Make the bucket | Checks your pack against the game's rules before publishing |
-| Make the Worker | Uploads only new or changed pictures |
-| Paste the kit code | Serves your pictures to players (no public bucket or extra settings) |
-| Link the bucket as `PICS` | Gives you the `pack.json` link to share |
+| Sign up and log in | Makes your picture storage and links it (Quick setup) |
+| Turn on R2 | Makes your owner key (Quick setup) |
+| Make the Worker | Checks its own setup and shows what's missing, with a fix link |
+| Paste the kit code | Checks your pack against the game's rules before publishing |
+| Make a setup token (one click, prefilled), paste it, then delete it | Uploads only new or changed pictures, serves them to players, and gives you the `pack.json` link |
 
-**Why the left side can't be automated:**
-
-- Turning on R2 is a $0 checkout, and Cloudflare only lets the account owner do it.
-- A Worker can't make its own bucket or link one to itself. That would need a Cloudflare API token: more steps and a secret to keep safe.
-- Steps 3 to 6 **can** be done for you, with no GitHub: see **Faster route: easy setup** just below. It needs Node.js installed on your computer.
-- If you already have GitHub, the [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md) also does steps 3 to 6.
-
-Each by-hand step is one screen, with a direct link below.
-
-### Faster route: easy setup (no GitHub, needs Node.js)
-
-*Tested for real on 6 Dec 2026 (Windows, Node 24): it made `hancock-kit` and the bucket `hancock-kit-pics`, the Boa Hancock test pack published (5 pictures), and the game added it.*
-
-Does steps 3 to 6 for you: makes your Worker, makes your picture bucket and links it as `PICS`.
-
-1. Do steps 1 and 2 below (sign up, turn on R2).
-2. Install **Node.js** (the LTS version) from [nodejs.org](https://nodejs.org). Once only.
-3. Download the kit: [wayward-crowd-kit zip](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/archive/main/wayward-crowd-kit-main.zip) (no account needed). Unzip it.
-4. Start the setup for your computer:
-   - **Windows:** double-click **setup-windows.bat**. If Windows says *Windows protected your PC*, press **More info › Run anyway**.
-   - **Mac:** right-click **setup-mac.command › Open**, then **Open** again (the first time only; Mac blocks double-click on files from the internet).
-   - **Linux:** in a terminal in the unzipped folder, run `./setup-linux.sh`.
-5. Type a name for your kit, like `hancock-kit`, and press Enter.
-6. Your browser opens a Cloudflare page: press **Allow**.
-7. Wait about a minute. It makes a bucket named after your kit (like `hancock-kit-pics`), makes your owner key, and ends with `Your kit: https://hancock-kit.<your-name>.workers.dev` and **YOUR OWNER KEY**.
-8. **Save the key now** (a password manager is best). It's shown only this once.
-9. Go to step 8 below (publish).
-
-To update the kit code later, download the zip again and run setup with the same name. It's safe to repeat.
+Turning on R2 is a $0 checkout that Cloudflare only lets the account owner do, and a Worker can't exist before you make it, so those steps stay yours. Everything happens in your browser: nothing to install and no terminal, on Windows, Mac or Linux. If you already have GitHub, the optional [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md) is another way.
 
 ---
 
@@ -83,58 +70,43 @@ Already have a Cloudflare account? Just log in and go to step 2.
 
 ![Turn on R2: $0.00 due](img/n1-turn-on-r2.jpg)
 
-## 3. Make a bucket
 
-[Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new). Type a name, for example `hancock-pictures` (lowercase, dashes ok). Leave everything else as it is and press **Create bucket**.
-
-![Bucket name typed, Create bucket](img/n2-create-bucket.jpg)
-
-## 4. Make a Worker
+## 3. Make a Worker
 
 [Create Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) › **Start with Hello World!**. Change the name to something like `hancock-kit`, then press **Deploy**. Your kit's address will be `https://hancock-kit.<your-name>.workers.dev`.
 
 ![Worker name typed, Deploy](img/n3-hello-world.jpg)
 
-## 5. Paste the kit code
+## 4. Paste the kit code
 
-1. Open the [kit code](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js) (a plain text page; no account needed). Click on it, press **Ctrl+A**, then **Ctrl+C**.
+1. Open the [kit code](https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js) (a plain text page; no account needed). Click on it, press **Ctrl+A**, then **Ctrl+C** (on a Mac: **Cmd+A**, **Cmd+C**).
 2. Back on your Worker, press **Edit code** (top right). Click `worker.js` on the left if it isn't open.
-3. Click in the code, press **Ctrl+A**, then **Ctrl+V**. The file now starts with `// Wayward crowd pack kit`.
+3. Click in the code, press **Ctrl+A**, then **Ctrl+V** (Mac: **Cmd+A**, **Cmd+V**). The file now starts with `// Wayward crowd pack kit`.
 4. Press **Deploy** (top right). Cloudflare shows *Version saved*.
 
 ![Kit code pasted, Deploy](img/n4-paste-code.jpg)
 
 *Note: the kit code is kept up to date by the kit maker, so the text you copy may be newer than what the screenshots show (version number, wording, page layout). That's normal. Always copy from the link above to get the latest.*
 
-## 6. Link the bucket
+## 5. Open your kit and press Quick setup
 
-Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker (if you're not already on it) › **Settings** › **Bindings** › **+ Add binding** › **R2 bucket** › **Add Binding**. Variable name: `PICS` (capitals, exactly). R2 bucket: pick yours. Press **Deploy**.
+Press **Visit** on your Worker. Your kit page opens and checks itself (storage isn't there yet, that's fine). At the top is **Quick setup**:
 
-![Add binding › R2 bucket › Add Binding](img/n5a-pick-r2-bucket.jpg)
+1. Press **Make a setup token**. Cloudflare opens with the token already filled in (name *Wayward kit setup*, two permissions: R2 storage and Workers scripts). Press **Continue to summary** › **Create Token** › **Copy**.
+2. Back on your kit page, paste it and press **Set up my kit**. In a few seconds the kit makes your picture bucket (named after your kit, like `hancock-kit-pics`), links it, restarts, and makes your **owner key**.
+3. Copy the owner key into your password manager. It's shown only this once, and this browser remembers it.
+4. Delete the setup token: [API Tokens](https://dash.cloudflare.com/profile/api-tokens) › *Wayward kit setup* › ⋯ › **Delete**. The kit never keeps it, but a token you don't need shouldn't stay around.
 
-When it's done, Bindings shows **R2 bucket · PICS · your bucket**:
-
-![Bindings: R2 bucket, PICS, your bucket](img/n5-link-storage.jpg)
-
-## 7. Open your kit and make your owner key
-
-Press **Visit** on your Worker. Your kit page opens and checks itself.
-
-So that only you can claim your kit, it first asks for a **claim code** that only you can see, because it sits in your own bucket:
-
-1. [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket. You'll see a file named `kit-claim-code.txt` (the kit made it when you opened the page).
-2. Click it › **Download**, and open it. It holds a code like `K7QP-M2XD-9RTA-HW3B`.
-3. Back on your kit page, type the code in the **Claim code** box and press **Make my owner key**.
-
-It shows a long random key once, and this browser remembers it. Copy it into your password manager. The claim code is used up and deleted.
-
-![Make my owner key](img/n6-make-owner-key.jpg)
+![Quick setup on the kit page](img/q1-quick-setup.jpg)
 
 After that, **Check my kit** should be all green: owner key set, storage works, players load pictures through the kit.
 
 ![Check my kit, all green (hancock-kit, tested 6 Dec)](img/h1-kit-green.jpg)
 
-## 8. Publish your pack
+Quick setup didn't work? Do it by hand instead: see **By hand** near the end.
+
+
+## 6. Publish your pack
 
 On the same page: the owner key is already filled in. Leave Shrink on **WebP 78**, press **Pick pack folder** (the folder with `pack.json` in it), then **Publish**. It checks your pack.json against the game's rules first, shrinks the pictures in your browser, sends only new or changed ones, and shows the link players paste, like:
 
@@ -142,7 +114,7 @@ On the same page: the owner key is already filled in. Leave Shrink on **WebP 78*
 
 ![Published: revision 1, 5 pictures, with the link players paste](img/h2-published.jpg)
 
-## 9. Players add it
+## 7. Players add it
 
 In the game: **Image packs** › paste the link into *Or add a pack someone has put online* › **Add**. The game says what it added, and the pack shows under **Installed**.
 
@@ -184,13 +156,51 @@ Nobody's graphics card is used but the drawer's own. Players draw on their PCs w
 
 The link is for **playing**: the game reads it live. For forums such as F95zone, also share a normal zip of your pack folder on a host the forum allows (for example Mega or Gofile), with this link beside it.
 
+## By hand (if Quick setup doesn't work)
+
+The same three things Quick setup does, done in Cloudflare's dashboard.
+
+### A. Make a bucket
+
+[Create bucket](https://dash.cloudflare.com/?to=/:account/r2/new). Type a name, for example `hancock-pictures` (lowercase, dashes ok). Leave everything else as it is and press **Create bucket**.
+
+![Bucket name typed, Create bucket](img/n2-create-bucket.jpg)
+
+### B. Link the bucket
+
+Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker (if you're not already on it) › **Settings** › **Bindings** › **+ Add binding** › **R2 bucket** › **Add Binding**. Variable name: `PICS` (capitals, exactly). R2 bucket: pick yours. Press **Deploy**.
+
+![Add binding › R2 bucket › Add Binding](img/n5a-pick-r2-bucket.jpg)
+
+When it's done, Bindings shows **R2 bucket · PICS · your bucket**:
+
+![Bindings: R2 bucket, PICS, your bucket](img/n5-link-storage.jpg)
+
+### C. Make your owner key with the claim code
+
+Press **Visit** on your Worker. Your kit page opens and checks itself.
+
+So that only you can claim your kit, it first asks for a **claim code** that only you can see, because it sits in your own bucket:
+
+1. [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket. You'll see a file named `kit-claim-code.txt` (the kit made it when you opened the page).
+2. Click it › **Download**, and open it. It holds a code like `K7QP-M2XD-9RTA-HW3B`.
+3. Back on your kit page, type the code in the **Claim code** box and press **Make my owner key**.
+
+It shows a long random key once, and this browser remembers it. Copy it into your password manager. The claim code is used up and deleted.
+
+![Make my owner key](img/n6-make-owner-key.jpg)
+
+After that, **Check my kit** should be all green: owner key set, storage works, players load pictures through the kit.
+
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
 | A link in this guide opens a login page | Log in first (step 1), then press the link again |
-| ✗ The Worker cannot write to its picture storage | Step 2 (R2 on) and step 6 (binding named exactly `PICS`) |
-| ✗ No owner key yet | Step 7 |
+| ✗ The Worker cannot write to its picture storage | Step 2 (R2 on), then step 5 (Quick setup), or *By hand* A and B (binding named exactly `PICS`) |
+| ✗ No owner key yet | Step 5 (Quick setup), or *By hand* C |
+| Quick setup: *token is for a different Cloudflare account* | Log in to the account the kit runs on, make the token again |
+| Quick setup: *R2 isn't turned on yet* | Step 2, then press Set up my kit again |
 | Publish says *Fix before publishing* | Read the line under it; usually a picture listed in pack.json is missing from the folder, or pack.json wasn't made by the game |
 | Game: *her description is from a version of the game this one cannot read* | Use the pack.json the game made; don't write it by hand |
 | Busy pack feels slow | Optional: [Open R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › Settings › Public Development URL › Allow, add a CORS rule, paste the address on the kit page |
