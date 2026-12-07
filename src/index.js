@@ -532,13 +532,17 @@ async function crowdSend(req, env, pack) {
 }
 
 // GET /crowd/<pack>/pic/<id>: a picture in the gallery (only ones the owner let through, or already in the pack)
-async function crowdPic(env, pack, id, owner) {
+async function crowdPic(env, pack, id, owner, ext) {
   if (!PACK_RE.test(pack) || !ID_RE.test(id)) return fail(404, 'Nothing here.')
   const root = await crowdRoot(env)
-  const idx = (await readJson(env, root + pack + '/index.json')) || { items: {} }
-  const it = idx.items[id]
-  if (!it || (!owner && it.state !== 'open' && it.state !== 'added')) return fail(404, 'Nothing here.')
-  const o = await env.PICS.get(root + pack + '/pic/' + id + '.' + it.ext)
+  // the owner's page says the file type, so it needn't read the list for every picture
+  if (!(owner && /^(webp|png|jpg)$/.test(ext || ''))) {
+    const idx = (await readJson(env, root + pack + '/index.json')) || { items: {} }
+    const it = idx.items[id]
+    if (!it || (!owner && it.state !== 'open' && it.state !== 'added')) return fail(404, 'Nothing here.')
+    ext = it.ext
+  }
+  const o = await env.PICS.get(root + pack + '/pic/' + id + '.' + ext)
   if (!o) return fail(404, 'Nothing here.')
   const headers = new Headers(cors())
   o.writeHttpMetadata(headers)
@@ -581,7 +585,7 @@ async function crowdOwnerList(env, pack) {
   const people = (await readJson(env, root + pack + '/people.json')) || {}
   return json({
     config: await crowdConfig(env, pack),
-    items: Object.values(idx.items).filter(it => it.state !== 'out').map(it => ({ ...crowdItem(it), by: it.by, inPack: pj.entries && pj.entries[it.key] === 'crowd-' + it.sha.slice(0, 16) + '.' + it.ext })),
+    items: Object.values(idx.items).filter(it => it.state !== 'out').map(it => ({ ...crowdItem(it), by: it.by, ext: it.ext, inPack: pj.entries && pj.entries[it.key] === 'crowd-' + it.sha.slice(0, 16) + '.' + it.ext })),
     people: Object.entries(people).map(([id, p]) => ({ id, name: p.name, sent: p.sent || 0, blocked: !!p.blocked, at: p.at })),
     preset: pj.preset || null,
   })
@@ -626,9 +630,9 @@ async function crowdDecide(req, env, pack, origin) {
       for (const id of ids) if (idx && idx.items[id] && idx.items[id].state !== 'added') idx.items[id].state = to
       return idx
     })
-    if (to === 'out') for (const it of found) if (it.state !== 'added') {
-      await env.PICS.delete(dir + 'pic/' + it.id + '.' + it.ext).catch(() => {})
-      await env.PICS.delete(dir + 'votes/' + it.id + '.json').catch(() => {})
+    if (to === 'out') {
+      const gone = found.filter(it => it.state !== 'added')
+      if (gone.length) await env.PICS.delete(gone.flatMap(it => [dir + 'pic/' + it.id + '.' + it.ext, dir + 'votes/' + it.id + '.json'])).catch(() => {})
     }
     return json({ ok: true, changed: found.length })
   }
@@ -639,17 +643,28 @@ async function crowdDecide(req, env, pack, origin) {
   const added = [], replaced = []
   const byKey = new Map()
   for (const it of found) byKey.set(it.key, it) // two picked for one key: the last one wins
-  for (const it of byKey.values()) {
-    const o = await env.PICS.get(dir + 'pic/' + it.id + '.' + it.ext)
-    if (!o) continue
+  const already = []
+  await Promise.all([...byKey.values()].map(async it => {
     const stored = have[it.sha] || 'crowd-' + it.sha.slice(0, 16) + '.' + it.ext
+    // already in the pack for this key (a repeat press, or a page that closed halfway): only mark it added
+    if (pj.entries && pj.entries[it.key] === stored) { already.push(it); return }
     if (!have[it.sha]) {
+      const o = await env.PICS.get(dir + 'pic/' + it.id + '.' + it.ext)
+      if (!o) return
       await env.PICS.put(pdir + stored, await o.arrayBuffer(), { httpMetadata: { contentType: TYPES[it.ext], cacheControl: 'public, max-age=31536000, immutable' } })
       have[it.sha] = stored
     }
     added.push({ it, stored })
+  }))
+  const markAdded = list => updateJson(env, dir + 'index.json', idx => {
+    let n = 0
+    for (const it of list) if (idx && idx.items[it.id] && idx.items[it.id].state !== 'added') { idx.items[it.id].state = 'added'; n++ }
+    return n ? idx : undefined
+  })
+  if (!added.length) {
+    if (already.length) { await markAdded(already); return json({ ok: true, revision: pj.revision, added: 0, replaced: 0, alreadyIn: already.length }) }
+    return fail(400, 'None of those pictures could be found.')
   }
-  if (!added.length) return fail(400, 'None of those pictures could be found.')
   let out
   await updateJson(env, pdir + 'pack.json', p => {
     replaced.length = 0
@@ -672,16 +687,15 @@ async function crowdDecide(req, env, pack, origin) {
     p.publishedWith = 'wayward-crowd-kit ' + VERSION
     return (out = p)
   })
-  await putJson(env, pdir + '.files.json', have)
-  await updateJson(env, 'packs/index.json', ix => {
-    ix = ix || { packs: {} }
-    ix.packs[pack] = { name: out.name || pack, revision: out.revision, pictures: out.entryCount, at: out.publishedAt }
-    return ix
-  })
-  await updateJson(env, dir + 'index.json', idx => {
-    for (const { it } of added) if (idx.items[it.id]) idx.items[it.id].state = 'added'
-    return idx
-  })
+  await Promise.all([
+    putJson(env, pdir + '.files.json', have),
+    updateJson(env, 'packs/index.json', ix => {
+      ix = ix || { packs: {} }
+      ix.packs[pack] = { name: out.name || pack, revision: out.revision, pictures: out.entryCount, at: out.publishedAt }
+      return ix
+    }),
+    markAdded([...added.map(a => a.it), ...already]),
+  ])
   // the prompt each added picture was drawn with goes into the pack's preset, so the pack keeps its prompts
   const withPrompt = added.filter(a => a.it.prompt)
   if (withPrompt.length) {
@@ -728,7 +742,7 @@ async function ownerPreset(req, env, pack) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url)
     const p = url.pathname
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() })
@@ -762,9 +776,14 @@ export default {
         if (req.method === 'POST' && m) return publishFinish(req, env, m[1], url.origin)
         let oc = p.match(/^\/api\/owner\/crowd\/([A-Za-z0-9._-]{1,100})(\/(config|decide|pic\/([0-9a-f]{24})))?$/)
         if (oc && req.method === 'GET' && !oc[2]) return crowdOwnerList(env, oc[1])
-        if (oc && req.method === 'GET' && oc[4]) return crowdPic(env, oc[1], oc[4], true)
+        if (oc && req.method === 'GET' && oc[4]) return crowdPic(env, oc[1], oc[4], true, url.searchParams.get('ext'))
         if (oc && req.method === 'POST' && oc[3] === 'config') return crowdSetConfig(req, env, oc[1])
-        if (oc && req.method === 'POST' && oc[3] === 'decide') return crowdDecide(req, env, oc[1], url.origin)
+        if (oc && req.method === 'POST' && oc[3] === 'decide') {
+          // the work finishes even if the owner's page closes or reloads halfway
+          const work = crowdDecide(req, env, oc[1], url.origin)
+          if (ctx && ctx.waitUntil) ctx.waitUntil(work.catch(() => {}))
+          return work
+        }
         oc = p.match(/^\/api\/owner\/preset\/([A-Za-z0-9._-]{1,100})$/)
         if (oc && req.method === 'POST') return ownerPreset(req, env, oc[1])
         if (req.method === 'POST' && p === '/api/owner/public-base') {
@@ -835,6 +854,11 @@ select{background:var(--panel2);border:1px solid var(--line);color:var(--text);b
 <b>Set your own instead?</b> <a data-cf="settings" target="_blank">Open this Worker's Settings ↗</a> › Variables and secrets › + Add variable › Secret, name <code>OWNER_KEY</code>. It then replaces the made key.</div>
 <div class="row"><button class="sub" id="changeKey">Change my owner key</button></div><div id="changeMsg" class="dim"></div></div>
 <div class="box"><h2>Published packs</h2><div id="packs" class="dim">…</div></div>
+<div class="box"><h2>3. A download for sharing <span class="dim" style="font-size:13px;font-weight:normal">(on hold)</span></h2>
+<div class="dim">The link above is for <b>playing</b>: the game reads it live, and players pick up each new revision from the same link. It is not a download, and there is no zip behind it.<br>
+For forums such as F95zone, share a <b>normal zip</b> as well: zip your pack folder, upload it to a file host the forum allows (for example Mega or Gofile), and post that link with this one beside it. Upload a new zip now and then; a zip that keeps changing behind one link would be confusing.<br>
+A <b>Download as zip</b> button is on hold: whether it is added depends on how forums and owners end up sharing packs. For now, zip the same folder you publish from.</div>
+<div class="row"><button disabled title="On hold">Download as zip</button></div></div>
 <div class="box"><h2>4. Crowd: let others draw for a pack</h2>
 <div class="dim">Other players draw pictures for your pack on their own PCs, with your pack's <b>preset</b> (workflow, LoRAs and prompts, in <code>preset.json</code> next to pack.json). They send them in from Guidepost's Picture Review. Everyone can vote <b>keep</b> or <b>discard</b> in the pack's public gallery, and you add the winners to the pack with one click. Nothing is shown to anyone until you let it through, unless you turn that off.</div>
 <div class="row"><select id="cPack"><option value="">Pick a published pack…</option></select><button class="sub" id="cLoad">Open</button><span id="cLinks" class="dim"></span></div>
@@ -848,11 +872,6 @@ select{background:var(--panel2);border:1px solid var(--line);color:var(--text);b
 <div class="row"><span>Add each picture key's best one when it has at least</span><input type="text" id="cMin" value="3" style="width:50px"><span>more keeps than discards</span><button id="cWinners">Add the winners</button></div><div id="cOpenList" class="grid"></div>
 <h3 style="font-size:15px;margin:12px 0 4px">People who sent pictures</h3><div id="cPeople" class="dim"></div>
 </div><div id="cMsg" class="dim"></div></div>
-<div class="box"><h2>3. A download for sharing <span class="dim" style="font-size:13px;font-weight:normal">(on hold)</span></h2>
-<div class="dim">The link above is for <b>playing</b>: the game reads it live, and players pick up each new revision from the same link. It is not a download, and there is no zip behind it.<br>
-For forums such as F95zone, share a <b>normal zip</b> as well: zip your pack folder, upload it to a file host the forum allows (for example Mega or Gofile), and post that link with this one beside it. Upload a new zip now and then; a zip that keeps changing behind one link would be confusing.<br>
-A <b>Download as zip</b> button is on hold: whether it is added depends on how forums and owners end up sharing packs. For now, zip the same folder you publish from.</div>
-<div class="row"><button disabled title="On hold">Download as zip</button></div></div>
 <div class="dim" style="font-size:13px">Everything this kit does is in its public code. It never sends anything anywhere except your own Cloudflare account.</div>
 </main>
 <script>
@@ -926,12 +945,15 @@ $('copyKey').onclick=()=>{navigator.clipboard.writeText($('newKey').value);$('co
 // ----- crowd (owner) -----
 let cPack='',cData=null;const cUrls=new Map()
 const cAuth=()=>({'Authorization':'Bearer '+$('pw').value})
-async function cApi(path,body){const r=await fetch('/api/owner/'+path,body===undefined?{headers:cAuth()}:{method:'POST',headers:{...cAuth(),'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('The kit answered '+r.status));return j}
-async function cPic(id){if(cUrls.has(id))return cUrls.get(id);const r=await fetch('/api/owner/crowd/'+cPack+'/pic/'+id,{headers:cAuth()});const u=r.ok?URL.createObjectURL(await r.blob()):'';cUrls.set(id,u);return u}
+async function cApi(path,body){if(body!==undefined)return cBusy(()=>cApi0(path,body));return cApi0(path)}
+// owner actions can take a few seconds: say so, and stop a second press meanwhile (the kit finishes even if this page closes)
+async function cBusy(f){const bs=[...$('cBody').querySelectorAll('button'),$('cLoad')];bs.forEach(b=>b.disabled=true);$('cMsg').innerHTML='<span class="dim">Working… (the kit finishes this even if you close the page)</span>';try{return await f()}finally{bs.forEach(b=>b.disabled=false)}}
+async function cApi0(path,body){const r=await fetch('/api/owner/'+path,body===undefined?{headers:cAuth()}:{method:'POST',headers:{...cAuth(),'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('The kit answered '+r.status));return j}
+async function cPic(id,ext){if(cUrls.has(id))return cUrls.get(id);const r=await fetch('/api/owner/crowd/'+cPack+'/pic/'+id+'?ext='+ext,{headers:cAuth()});const u=r.ok?URL.createObjectURL(await r.blob()):'';cUrls.set(id,u);return u}
 function cSay(t,bad){$('cMsg').innerHTML='<span class="'+(bad?'bad':'ok')+'">'+esc(t)+'</span>'}
 async function cFill(){const r=await (await fetch('/api/packs')).json();const k=Object.entries(r.packs||{});$('cPack').innerHTML='<option value="">Pick a published pack…</option>'+k.map(([id,p])=>'<option value="'+esc(id)+'"'+(id===cPack?' selected':'')+'>'+esc(p.name)+'</option>').join('')}
 const short=k=>String(k).split('__').slice(1).join(' · ')||k
-async function cCard(it,btns){const u=await cPic(it.id);return '<figure class="card"><img src="'+esc(u)+'" alt=""><figcaption><b>'+esc(it.name)+'</b> <span class="dim">'+esc(short(it.key))+'</span>'+(it.state==='open'||it.state==='added'?'<br><span class="ok">'+it.up+' keep</span> · <span class="bad">'+it.down+' discard</span>':'')+(it.state==='added'?' · <span class="ok">in the pack</span>':'')+'<div class="row">'+btns+'</div></figcaption></figure>'}
+async function cCard(it,btns){const u=await cPic(it.id,it.ext);return '<figure class="card"><img src="'+esc(u)+'" alt=""><figcaption><b>'+esc(it.name)+'</b> <span class="dim">'+esc(short(it.key))+'</span>'+(it.state==='open'||it.state==='added'?'<br><span class="ok">'+it.up+' keep</span> · <span class="bad">'+it.down+' discard</span>':'')+(it.state==='added'?' · <span class="ok">in the pack</span>':'')+'<div class="row">'+btns+'</div></figcaption></figure>'}
 async function cLoad(){cPack=$('cPack').value;if(!cPack){$('cBody').hidden=true;return}
  try{cData=await cApi('crowd/'+cPack)}catch(e){$('cBody').hidden=true;return cSay(e.message,true)}
  const c=cData.config;$('cBody').hidden=false;$('cOpen').checked=c.open;$('cCheck').checked=c.check;$('cPerDay').value=c.perDay;$('cMax').value=c.inboxMax
@@ -954,7 +976,7 @@ $('cWinners').onclick=async()=>{const min=+$('cMin').value||1,best=new Map()
 $('cBody').onclick=async e=>{const b=e.target.closest('button[data-c]');if(!b)return;const a=b.dataset.c
  if(a==='block'&&!confirm('Block this name? Their pictures that are not in the pack yet are thrown out.'))return
  try{const j=await cApi('crowd/'+cPack+'/decide',b.dataset.p?{do:a,person:b.dataset.p}:{do:a,ids:[b.dataset.id]})
-  cSay(a==='add'?'Revision '+j.revision+' is online with that picture.':'Done.');cLoad();if(a==='add')loadPacks()}catch(er){cSay(er.message,true)}}
+  cSay(a==='add'?(j.added?'Revision '+j.revision+' is online with that picture.':'That picture was already in the pack.'):'Done.');cLoad();if(a==='add')loadPacks()}catch(er){cSay(er.message,true)}}
 cFill()
 runCheck();loadPacks()
 </script>`

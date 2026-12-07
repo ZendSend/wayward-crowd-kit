@@ -1,19 +1,23 @@
 // Crowd end-to-end test against a running kit, after test/kit.test.mjs has published the pack:
 // KIT=http://localhost:8799 KEY=... PACK=/path/to/pack-folder node test/crowd.test.mjs
+// On a live kit add LIVE=1: Cloudflare sets the connection itself (it refuses a made-up CF-Connecting-IP), so the
+// checks that need several connections (one vote per connection) are skipped there.
 // Uses the pack's own pictures as "crowd" pictures (made unique by a changed byte at the end).
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 const KIT = process.env.KIT || 'http://localhost:8799', KEY = process.env.KEY || 'test-owner-pass-123', DIR = process.env.PACK
 if (!DIR) { console.log('Set PACK to a pack folder (pack.json and .webp files).'); process.exit(2) }
 let failed = 0
+const LIVE = process.env.LIVE === '1'
+const ipH = ip => (LIVE ? {} : { 'CF-Connecting-IP': ip })
 const t = (name, ok, extra = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!ok) failed++ }
 const pj = JSON.parse(readFileSync(join(DIR, 'pack.json'), 'utf8'))
 const pack = pj.folder, who = pj.wife.id
 const pics = readdirSync(DIR).filter(f => /\.webp$/.test(f)).map(f => readFileSync(join(DIR, f)))
 const unique = (buf, n) => { const b = Buffer.concat([buf, Buffer.from([n & 255, (n >> 8) & 255])]); return b } // RIFF readers ignore the tail
 const owner = (path, body) => fetch(KIT + '/api/owner/' + path, body === undefined ? { headers: { Authorization: 'Bearer ' + KEY } } : { method: 'POST', headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-const send = (contrib, buf, key, prompt, ip = '10.3.' + (run % 250) + '.' + (run % 7)) => { const f = new FormData(); f.set('picture', new Blob([buf], { type: 'image/webp' }), 'p.webp'); f.set('key', key); if (prompt) f.set('prompt', prompt); return fetch(KIT + '/api/crowd/' + pack + '/send', { method: 'POST', headers: { Authorization: 'Crowd ' + contrib, 'CF-Connecting-IP': ip }, body: f }) }
-const vote = (id, v, ip) => fetch(KIT + '/api/crowd/' + pack + '/vote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ id, vote: v }) })
+const send = (contrib, buf, key, prompt, ip = '10.3.' + (run % 250) + '.' + (run % 7)) => { const f = new FormData(); f.set('picture', new Blob([buf], { type: 'image/webp' }), 'p.webp'); f.set('key', key); if (prompt) f.set('prompt', prompt); return fetch(KIT + '/api/crowd/' + pack + '/send', { method: 'POST', headers: { Authorization: 'Crowd ' + contrib, ...ipH(ip) }, body: f }) }
+const vote = (id, v, ip) => fetch(KIT + '/api/crowd/' + pack + '/vote', { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipH(ip) }, body: JSON.stringify({ id, vote: v }) })
 const run = Date.now() % 60000
 
 let r = await fetch(KIT + '/api/crowd/' + pack); let j = await r.json()
@@ -25,7 +29,7 @@ r = await fetch(KIT + '/api/owner/crowd/' + pack + '/config', { method: 'POST', 
 t('crowd settings need the owner key', r.status === 401)
 r = await owner('crowd/' + pack + '/config', { open: true, check: true, perDay: 3, inboxMax: 300 }); j = await r.json()
 t('owner opens the pack, 3 a day', r.ok && j.config.open && j.config.perDay === 3)
-r = await fetch(KIT + '/api/crowd/' + pack + '/join', { method: 'POST', headers: { 'CF-Connecting-IP': '10.0.0.' + (run % 200) }, body: JSON.stringify({ name: 'Boa fan ' + run }) }); j = await r.json()
+r = await fetch(KIT + '/api/crowd/' + pack + '/join', { method: 'POST', headers: ipH('10.0.0.' + (run % 200)), body: JSON.stringify({ name: 'Boa fan ' + run }) }); j = await r.json()
 t('a contributor joins', r.ok && /^[0-9a-f]{16}\.[0-9a-f]{48}$/.test(j.contributor))
 const me = j.contributor
 r = await send(me.slice(0, -1) + (me.endsWith('0') ? '1' : '0'), pics[0], who + '__task-idle__v-0'); t('a wrong contributor secret is refused', r.status === 401)
@@ -54,13 +58,17 @@ r = await fetch(KIT + '/crowd/' + pack + '/pic/' + idA); t('a let-through pictur
 r = await fetch(KIT + '/api/crowd/' + pack); j = await r.json(); t('the gallery lists them', j.items.some(i => i.id === idA) && !j.items.some(i => i.id === idC))
 
 for (const ip of ['10.2.0.1', '10.2.0.2', '10.2.0.3']) await vote(idA, 'keep', ip)
-r = await vote(idA, 'keep', '10.2.0.1'); j = await r.json(); t('voting twice from one connection counts once', j.up === 3, 'up ' + j.up)
-r = await vote(idA, 'discard', '10.2.0.4'); j = await r.json(); t('a discard counts', j.down === 1 && j.up === 3)
+r = await vote(idA, 'keep', '10.2.0.1'); j = await r.json(); t('voting twice from one connection counts once', j.up === (LIVE ? 1 : 3), 'up ' + j.up)
+if (!LIVE) { r = await vote(idA, 'discard', '10.2.0.4'); j = await r.json(); t('a discard counts', j.down === 1 && j.up === 3) }
+else { r = await vote(idA, 'discard', 'x'); j = await r.json(); t('a vote can be changed (one connection)', j.down === 1 && j.up === 0) }
 r = await vote(idA, 'none', '10.2.0.4'); j = await r.json(); t('a vote can be taken back', j.down === 0)
 r = await fetch(KIT + '/crowd/' + pack + '/'); t('the gallery page loads, dark', r.ok && /--bg:#17151a/.test(await r.text()))
 
 r = await owner('crowd/' + pack + '/decide', { do: 'add', ids: [idA] }); j = await r.json()
 t('owner adds the winner, new revision', r.ok && j.added === 1 && j.revision >= 1, 'revision ' + j.revision)
+const revAdded = j.revision
+r = await owner('crowd/' + pack + '/decide', { do: 'add', ids: [idA] }); j = await r.json()
+t('adding it again changes nothing', r.ok && j.added === 0 && j.revision === revAdded, 'revision ' + j.revision)
 r = await fetch(KIT + '/packs/' + pack + '/pack.json'); const pack2 = await r.json()
 t('pack.json points the key at the new picture', /^crowd-[0-9a-f]{16}\.webp$/.test(pack2.entries[keyA] || ''), pack2.entries[keyA])
 t('the contributor is in the credits', (pack2.credits || []).some(c => c.name === 'Boa fan ' + run && c.pictures.includes(keyA)))
