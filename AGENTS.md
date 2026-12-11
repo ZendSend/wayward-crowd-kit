@@ -49,12 +49,14 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 | Owner guides | `docs/OWNER-GUIDE.md` (main, no GitHub), `docs/OWNER-GUIDE-DEPLOY-BUTTON.md`, pictures in `docs/img/` |
 | One-file dark HTML copy of the guide | `python3 scripts/guide-html.py OUT.html` (pictures inlined) |
 | End-to-end test | `test/kit.test.mjs`, then `test/crowd.test.mjs` (crowd: join, send, limits, votes, add to pack, block; same KIT, KEY, PACK) |
+| Race and upkeep test (no Cloudflare: a stand-in bucket in memory) | `node test/races.test.mjs` |
 | Local secrets for `wrangler dev` (never committed) | `.dev.vars` (copy of `.dev.vars.example`) |
 | GitGud sync | `.github/workflows/sync-gitgud.yml`, `.github/sync-gitgud.sh` |
 
 ## Build and test
 
 - No build. Check syntax: `node --check src/index.js && node --check scripts/setup-bucket.mjs`.
+- Races and upkeep, no Cloudflare needed: `node test/races.test.mjs` (publishing while crowd pictures are added, two sends or votes at once, the inbox limit, owner key changes).
 - End-to-end, against a local kit: `npm install`, put a made-up `OWNER_KEY` in `.dev.vars`, run `npx wrangler dev --port 8799`, then in another terminal `KIT=http://localhost:8799 KEY=<that made-up key> PACK=<a pack folder with pack.json and .webp files> node test/kit.test.mjs`. It needs `PACK`, or it stops at once. Use a Boa Hancock sample pack (the project folder has one at `lab-build/crowd-kit-test-2026-12-06/custom_kitdemo/`).
 - Test the owner guide's steps on a real account only with the owner's OK; signing in and turning on R2 need the owner's hands.
 - After changing the guide, re-make the HTML copy and check that it is dark and readable.

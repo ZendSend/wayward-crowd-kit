@@ -1,5 +1,5 @@
 // Wayward crowd pack kit 0.5.1. One file: paste it into a Cloudflare Worker (Edit code), or deploy with wrangler.
-const VERSION = '0.5.1'
+const VERSION = '0.5.2'
 // Runs on the pack owner's own Cloudflare account. It hosts their image pack online
 // (packs/<pack>/pack.json plus flat picture files, the layout the game reads) and lets the
 // owner publish new revisions from a browser with their owner password. No Cloudflare keys
@@ -95,7 +95,14 @@ async function ownerOk(req, env) {
 async function changeOwnerKey(env) {
   if (hasSecret(env)) return fail(409, 'This kit uses a key set in Cloudflare (OWNER_KEY). Change it there: Worker › Settings › Variables and secrets.')
   const key = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 28)
-  await putJson(env, OWNER_FILE, { sha256: await sha256Hex(new TextEncoder().encode(key)), at: new Date().toISOString() })
+  // 0.5.2: written only if no other change landed since this one started (a double click, two tabs), so the key shown
+  // is always the one that works
+  const o = await env.PICS.get(OWNER_FILE)
+  const put = await env.PICS.put(OWNER_FILE, JSON.stringify({ sha256: await sha256Hex(new TextEncoder().encode(key)), at: new Date().toISOString() }, null, 1), {
+    onlyIf: o ? { etagMatches: o.etag } : { etagDoesNotMatch: '*' },
+    httpMetadata: { contentType: 'application/json; charset=utf-8', cacheControl: 'no-cache' },
+  })
+  if (!put) return fail(409, 'Another key change happened at the same moment, so this one was not made. Use the key that one showed, or sign in again and press New key once.')
   return json({ ok: true, key })
 }
 // Claim code: proves the person claiming the key can see the bucket, so a stranger who finds the kit's
@@ -245,6 +252,18 @@ async function check(env, host, origin) {
   return { ...h, ok: lines.every(l => l.ok), lines }
 }
 
+// 0.5.2: the names stored in a pack's folder, so a picture .files.json still names but that is gone from the bucket
+// (deleted by hand, a cleanup rule) is sent again instead of being trusted
+async function storedNames(env, dir) {
+  const out = new Set()
+  let cursor
+  do {
+    const l = await env.PICS.list({ prefix: dir, cursor, limit: 1000 })
+    for (const o of l.objects || []) out.add(o.key.slice(dir.length))
+    cursor = l.truncated ? l.cursor : undefined
+  } while (cursor)
+  return out
+}
 async function publishStart(req, env) {
   let b; try { b = await req.json() } catch { return fail(400, 'That was not readable JSON.') }
   const pack = String(b.pack || '')
@@ -258,7 +277,8 @@ async function publishStart(req, env) {
     if (!(f.bytes > 0 && f.bytes <= PIC_MAX)) return fail(413, f.name + ' is too big (1.9 MB at most).')
   }
   const have = (await readJson(env, 'packs/' + pack + '/.files.json')) || {} // sha -> stored name
-  const need = files.filter(f => !have[f.sha256]).map(f => f.name)
+  const there = Object.keys(have).length ? await storedNames(env, 'packs/' + pack + '/') : new Set()
+  const need = files.filter(f => !(have[f.sha256] && there.has(have[f.sha256]))).map(f => f.name)
   const id = randomId()
   await putJson(env, 'uploads/' + id + '.json', { pack, files, at: Date.now() })
   return json({ uploadId: id, need, have: files.length - need.length })
@@ -288,6 +308,10 @@ async function publishFinish(req, env, id, origin) {
   if (!pj || typeof pj !== 'object' || !pj.entries || typeof pj.entries !== 'object') return fail(400, 'pack.json has no entries.')
   const dir = 'packs/' + s.pack + '/'
   const have = (await readJson(env, dir + '.files.json')) || {}
+  // 0.5.2: an entry of .files.json whose picture is gone from the bucket is dropped, so the picture sent again is used
+  const there = await storedNames(env, dir)
+  const stale = Object.keys(have).filter(sha => !there.has(have[sha]))
+  for (const sha of stale) delete have[sha]
   const byName = new Map(s.files.map(f => [f.name, f]))
   const entries = {}, missing = []
   let changed = 0
@@ -304,31 +328,45 @@ async function publishFinish(req, env, id, origin) {
     entries[key] = stored
   }
   if (missing.length) return fail(400, missing.length + ' pictures named in pack.json were not sent, for example ' + missing.slice(0, 3).join(', '))
-  const old = await readJson(env, dir + 'pack.json')
-  const revision = ((old && old.revision) || 0) + 1
-  // pictures added from the crowd aren't in the owner's folder: they stay, unless the folder has its own for that key
-  const keptCrowd = []
-  for (const [key, stored] of Object.entries((old && old.entries) || {}))
-    if (!(key in entries) && /^crowd-[0-9a-f]{16}\.(webp|png|jpg)$/.test(stored)) { entries[key] = stored; keptCrowd.push(key) }
-  let credits = Array.isArray(b.credits) ? b.credits.filter(c => c && typeof c.name === 'string').map(c => ({ name: c.name.slice(0, 60), pictures: Array.isArray(c.pictures) ? c.pictures.filter(k => k in entries) : [] })) : (old && old.credits) || []
-  if (Array.isArray(b.credits) && keptCrowd.length)
-    for (const c of (old && old.credits) || []) {
-      const mine = (c.pictures || []).filter(k => keptCrowd.includes(k))
-      if (!mine.length) continue
-      const to = credits.find(x => x.name === c.name)
-      if (to) to.pictures = [...new Set([...to.pictures, ...mine])]; else credits.push({ name: c.name, pictures: mine })
-    }
-  const out = { ...pj, entries, entryCount: Object.keys(entries).length, revision, credits, publishedAt: new Date().toISOString(), publishedWith: 'wayward-crowd-kit ' + VERSION }
   // preset.json from the pack folder (workflow, LoRAs, prompts): saved next to pack.json and named in it
   if (b.preset != null) {
     try { await savePreset(env, s.pack, b.preset) } catch (e) { return fail(e.status || 500, e.message) }
-    out.preset = 'preset.json'
-  } else if (old && old.preset) out.preset = old.preset
-  await putJson(env, dir + 'pack.json', out)
-  await putJson(env, dir + '.files.json', have)
-  const index = (await readJson(env, 'packs/index.json')) || { packs: {} }
-  index.packs[s.pack] = { name: pj.name || s.pack, revision, pictures: out.entryCount, at: out.publishedAt }
-  await putJson(env, 'packs/index.json', index)
+  }
+  // 0.5.2: pack.json is written only if nothing else wrote it since it was read (a crowd picture added in another tab
+  // while this publish ran): then it is read again and built again, so that picture stays
+  const own = entries
+  let out, keptCrowd = []
+  await updateJson(env, dir + 'pack.json', old => {
+    const entries = { ...own }
+    const revision = ((old && old.revision) || 0) + 1
+    // pictures added from the crowd aren't in the owner's folder: they stay, unless the folder has its own for that key
+    keptCrowd = []
+    for (const [key, stored] of Object.entries((old && old.entries) || {}))
+      if (!(key in entries) && /^crowd-[0-9a-f]{16}\.(webp|png|jpg)$/.test(stored)) { entries[key] = stored; keptCrowd.push(key) }
+    let credits = Array.isArray(b.credits) ? b.credits.filter(c => c && typeof c.name === 'string').map(c => ({ name: c.name.slice(0, 60), pictures: Array.isArray(c.pictures) ? c.pictures.filter(k => k in entries) : [] })) : (old && old.credits) || []
+    if (Array.isArray(b.credits) && keptCrowd.length)
+      for (const c of (old && old.credits) || []) {
+        const mine = (c.pictures || []).filter(k => keptCrowd.includes(k))
+        if (!mine.length) continue
+        const to = credits.find(x => x.name === c.name)
+        if (to) to.pictures = [...new Set([...to.pictures, ...mine])]; else credits.push({ name: c.name, pictures: mine })
+      }
+    out = { ...pj, entries, entryCount: Object.keys(entries).length, revision, credits, publishedAt: new Date().toISOString(), publishedWith: 'wayward-crowd-kit ' + VERSION }
+    if (b.preset != null) out.preset = 'preset.json'
+    else if (old && old.preset) out.preset = old.preset
+    return out
+  })
+  const revision = out.revision
+  await updateJson(env, dir + '.files.json', cur => {
+    const o = Object.assign({}, cur || {})
+    for (const sha of stale) if (!have[sha]) delete o[sha]
+    return Object.assign(o, have)
+  })
+  await updateJson(env, 'packs/index.json', index => {
+    index = index || { packs: {} }
+    index.packs[s.pack] = { name: pj.name || s.pack, revision, pictures: out.entryCount, at: out.publishedAt }
+    return index
+  })
   await env.PICS.delete('uploads/' + id + '.json')
   const info = await kitInfo(env)
   return json({ ok: true, revision, pictures: out.entryCount, newPictures: changed, crowdKept: keptCrowd.length, url: (info.publicBase || origin) + '/' + dir + 'pack.json' })
@@ -438,6 +476,16 @@ async function countToday(env, pack, kind, who, limit) {
   })
   return !over
 }
+// 0.5.2: gives one back (a send that didn't go in)
+async function uncountToday(env, pack, kind, who) {
+  const root = await crowdRoot(env)
+  await updateJson(env, root + pack + '/day/' + today() + '.json', d => {
+    const m = d && d[kind]
+    if (!m || !m[who]) return undefined
+    if (--m[who] <= 0) delete m[who]
+    return d
+  })
+}
 // what the owner wants drawn: each line is a picture key or the start of one (the character id may be left off)
 function wantedRows(cfg, pj, items) {
   const id = pj && pj.wife && pj.wife.id ? pj.wife.id : ''
@@ -530,17 +578,42 @@ async function crowdSend(req, env, pack) {
   const live = Object.values(idx0.items).filter(it => it.state === 'waiting' || it.state === 'open').length
   if (live >= cfg.inboxMax) return fail(429, 'This pack\'s inbox is full until the owner goes through it.')
   if (!(await countToday(env, pack, 'send', who.id, cfg.perDay))) return fail(429, 'You sent ' + cfg.perDay + ' pictures today, the most this pack takes from one name a day.')
-  if (!(await countToday(env, pack, 'ip', await connHash(req, env), cfg.perDay * 2))) return fail(429, 'Too many pictures from this connection today.')
-  await env.PICS.put(dir + 'pic/' + id + '.' + ext, buf, { httpMetadata: { contentType: type, cacheControl: 'no-cache' } })
+  const conn = await connHash(req, env)
+  if (!(await countToday(env, pack, 'ip', conn, cfg.perDay * 2))) {
+    await uncountToday(env, pack, 'send', who.id)
+    return fail(429, 'Too many pictures from this connection today.')
+  }
+  // 0.5.2: a send that doesn't end up in the inbox (the inbox filled up meanwhile, the same picture sent twice at once,
+  // a storage error) gives back the day's counts, and only a picture that went in counts as sent
+  const refund = () => Promise.all([uncountToday(env, pack, 'send', who.id), uncountToday(env, pack, 'ip', conn)]).catch(() => {})
   const prompt = String(form.get('prompt') || '').slice(0, 4000)
   const sentNote = String(form.get('note') || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 500)
   const state = cfg.check ? 'waiting' : 'open', now = new Date().toISOString()
-  await updateJson(env, dir + 'index.json', idx => {
-    idx = idx || { items: {} }
-    if (idx.items[id]) return undefined
-    idx.items[id] = { id, sha, key, ext, bytes: buf.byteLength, by: who.id, name: who.name, at: now, shownAt: state === 'open' ? now : null, state, up: 0, down: 0, prompt, sentNote }
-    return idx
-  })
+  let result = ''
+  try {
+    await env.PICS.put(dir + 'pic/' + id + '.' + ext, buf, { httpMetadata: { contentType: type, cacheControl: 'no-cache' } })
+    await updateJson(env, dir + 'index.json', idx => {
+      idx = idx || { items: {} }
+      if (idx.items[id]) { result = 'already:' + idx.items[id].state; return undefined }
+      // the inbox limit is checked here, with the write, so two sends at once can't both take its last place
+      const live = Object.values(idx.items).filter(it => it.state === 'waiting' || it.state === 'open').length
+      if (live >= cfg.inboxMax) { result = 'full'; return undefined }
+      idx.items[id] = { id, sha, key, ext, bytes: buf.byteLength, by: who.id, name: who.name, at: now, shownAt: state === 'open' ? now : null, state, up: 0, down: 0, prompt, sentNote }
+      result = 'in'
+      return idx
+    })
+  } catch (e) {
+    await refund()
+    throw e
+  }
+  if (result !== 'in') {
+    await refund()
+    if (result === 'full') {
+      await env.PICS.delete(dir + 'pic/' + id + '.' + ext).catch(() => {})
+      return fail(429, 'This pack\'s inbox is full until the owner goes through it.')
+    }
+    return json({ ok: true, id, state: result.slice(8), already: true })
+  }
   await updateJson(env, dir + 'people.json', p => { if (p && p[who.id]) { p[who.id].sent = (p[who.id].sent || 0) + 1; return p } })
   return json({ ok: true, id, state })
 }
@@ -591,10 +664,15 @@ async function crowdVote(req, env, pack) {
     if (v) d[who] = v; else delete d[who]
     return d
   }) || {}
-  const up = Object.values(votes).filter(x => x === 1).length, down = Object.values(votes).filter(x => x === -1).length
-  await updateJson(env, dir + 'index.json', idx => {
+  let up = Object.values(votes).filter(x => x === 1).length, down = Object.values(votes).filter(x => x === -1).length
+  // 0.5.2: the totals are counted again from the votes as they are after the list was read, so a vote whose write lands
+  // last can't put back totals from before another vote
+  await updateJson(env, dir + 'index.json', async idx => {
     const it = idx && idx.items[id]
-    if (!it || (it.up === up && it.down === down)) return undefined
+    if (!it) return undefined
+    const now = (await readJson(env, dir + 'votes/' + id + '.json')) || {}
+    up = Object.values(now).filter(x => x === 1).length; down = Object.values(now).filter(x => x === -1).length
+    if (it.up === up && it.down === down) return undefined
     it.up = up; it.down = down
     return idx
   })
@@ -646,7 +724,8 @@ async function crowdDecide(req, env, pack, origin) {
     if (act === 'unblock') return json({ ok: true })
     // blocking also takes away everything of theirs that isn't in the pack yet
     const idx = (await readJson(env, dir + 'index.json')) || { items: {} }
-    b.ids = Object.values(idx.items).filter(it => it.by === person && (it.state === 'waiting' || it.state === 'open')).map(it => it.id)
+    // 0.5.2: set-aside and bad ones too (everything not in the pack), as this says
+    b.ids = Object.values(idx.items).filter(it => it.by === person && ['waiting', 'open', 'aside', 'bad'].includes(it.state)).map(it => it.id)
     if (!b.ids.length) return json({ ok: true, changed: 0 })
     return crowdDecide(new Request(req.url, { method: 'POST', body: JSON.stringify({ ids: b.ids, do: 'reject' }) }), env, pack, origin)
   }
@@ -674,6 +753,9 @@ async function crowdDecide(req, env, pack, origin) {
         if (to === 'open' && idx.items[id].state !== 'open') idx.items[id].shownAt = new Date().toISOString()
         idx.items[id].state = to
         if (note != null) idx.items[id].note = note
+        // 0.5.2: a thrown-out picture's record keeps only what tells the sender and stops the same picture coming back
+        // (its prompt and words were the bulk of the list, which every send, vote and page reads)
+        if (to === 'out') { const it = idx.items[id]; idx.items[id] = { id: it.id, sha: it.sha, key: it.key, ext: it.ext, by: it.by, name: it.name, at: it.at, state: 'out', note: it.note || '' } }
       }
       return idx
     })
@@ -1026,7 +1108,7 @@ async function cCard(it,btns){const u=await cPic(it.id,it.ext);return '<figure c
  +(it.state==='open'||it.state==='added'?'<br><span class="ok">'+it.up+' keep</span> · <span class="bad">'+it.down+' discard</span>':'')+(it.state==='added'?' · <span class="ok">in the pack</span>':'')
  +(it.sentNote?'<div class="dim">Sender: '+esc(it.sentNote)+'</div>':'')+(it.note?'<div>Your note: '+esc(it.note)+'</div>':'')
  +'<div class="row">'+btns+'</div><details><summary class="dim">Note and prompt</summary><div class="dim">Note (the sender sees it)</div><input type="text" data-f="note" value="'+esc(it.note||'')+'"><div class="dim">Prompt (kept in preset.json when it goes in the pack)</div><textarea data-f="prompt" rows="4">'+esc(it.prompt||'')+'</textarea><div class="row">'+B('edit',it.id,'Save note and prompt')+'</div></details></figcaption></figure>'}
-async function cGrid(el,list,btns,none){el.innerHTML=list.length?(await Promise.all(list.slice(0,120).map(it=>cCard(it,btns(it))))).join(''):'<span class="dim">'+none+'</span>'}
+async function cGrid(el,list,btns,none,n=120){el.innerHTML=list.length?(await Promise.all(list.slice(0,n).map(it=>cCard(it,btns(it))))).join('')+(list.length>n?'<button class="b" data-more>Show '+Math.min(120,list.length-n)+' more ('+(list.length-n)+' not shown)</button>':''):'<span class="dim">'+none+'</span>';const m=el.querySelector('[data-more]');if(m)m.onclick=()=>cGrid(el,list,btns,none,n+120)}
 async function cLoad(){cPack=$('cPack').value;if(!cPack){$('cBody').hidden=true;return}
  try{cData=await cApi('crowd/'+cPack)}catch(e){$('cBody').hidden=true;return cSay(e.message,true)}
  const c=cData.config;$('cBody').hidden=false;$('cOpen').checked=c.open;$('cCheck').checked=c.check;$('cPerDay').value=c.perDay;$('cMax').value=c.inboxMax;$('cNames').value=c.newNames||5;$('cWanted').value=(c.wanted||[]).join('\\n');$('cHow').value=c.howTo||''
