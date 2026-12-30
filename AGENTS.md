@@ -19,7 +19,7 @@ These come from the owner and apply to every AI, every repo, every task. They wi
 
 ## The three repos
 
-GitGud (gitgud.io, user ExTendZone) is the **main copy** of each repo. Each has a GitHub mirror of the same name, which the builds, deploys and AI sessions work through. They are kept the same both ways (see "GitGud and GitHub" below).
+GitGud (gitgud.io, user ExTendZone) is where each repo is worked on since 2026-12-30: branches, merge requests and merging. The GitHub repos of the same name are old copies (see "GitGud and GitHub" below).
 
 | Repo | What it is | GitGud (main) |
 |---|---|---|
@@ -64,7 +64,7 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
 ## Versions and release
 
 - Raise `VERSION` in `src/index.js` and `version` in `package.json` together (0.2.0 → 0.2.1 for fixes, 0.3.0 for features). Keep the README's version line in step.
-- **A merge to `main` is the release.** Pack owners download https://gitgud.io/ExTendZone/wayward-crowd-kit/-/archive/main/wayward-crowd-kit-main.zip and paste `https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js`, both straight from `main` on GitGud. So work on a branch, open a pull request, and merge only with the owner's OK.
+- **A merge to `main` is the release.** Pack owners download https://gitgud.io/ExTendZone/wayward-crowd-kit/-/archive/main/wayward-crowd-kit-main.zip and paste `https://gitgud.io/ExTendZone/wayward-crowd-kit/-/raw/main/src/index.js`, both straight from `main` on GitGud. So work on a branch, open a merge request (`git push -u origin HEAD -o merge_request.create -o merge_request.target=main`), and merge only with the owner's OK.
 - Pack owners update by downloading the zip again and running setup with the same name, or by pasting the new `src/index.js`. A change must not break a kit that is already deployed or the packs it already serves (keep the `packs/<pack>/pack.json` layout the game reads).
 
 ## GitGud and GitHub (sync)
@@ -78,5 +78,5 @@ Each repo has its own `AGENTS.md` with the same standing rules and its own build
   - Optional variable `GITGUD_PROJECT` if the GitGud path ever changes.
 - 14 days before either token expires, the sync opens a GitHub issue so the owner gets an email. A 401 in the sync log means the GitGud token expired: ask the owner to make a new one and replace the secret. Don't try to fix it yourself.
 - GitHub pauses scheduled runs in a public repo after 60 days without activity: Actions › Sync with GitGud › Enable.
-- Work on GitHub as usual: a branch, then a pull request. Never push a sync fix by rewriting history on `main`.
+- Work on GitGud: a branch, then a merge request. The sync only keeps the GitHub copy up to date (the optional Deploy button uses it). Never push a sync fix by rewriting history on `main`.
 - Player-facing download links point to GitGud, never to GitHub.
