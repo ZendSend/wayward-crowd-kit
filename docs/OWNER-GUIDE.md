@@ -50,7 +50,7 @@ The same result, done in Cloudflare's dashboard yourself:
 | Paste the kit code | Checks your pack against the game's rules before publishing |
 | Make a setup token (one click, prefilled), paste it (it expires by itself the next day) | Uploads only new or changed pictures, serves them to players, and gives you the `pack.json` link |
 
-Turning on R2 is a $0 checkout that Cloudflare only lets the account owner do, and a Worker can't exist before you make it, so those steps stay yours. Everything happens in your browser: nothing to install and no terminal, on Windows, Mac or Linux. If you already have GitHub, the optional [Deploy button guide](OWNER-GUIDE-DEPLOY-BUTTON.md) is another way.
+Turning on R2 is a $0 checkout that Cloudflare only lets the account owner do, and a Worker can't exist before you make it, so those steps stay yours. Everything happens in your browser: nothing to install and no terminal, on Windows, Mac or Linux.
 
 ---
 
@@ -253,7 +253,3 @@ After that, **Check my kit** should be all green: owner key set, storage works, 
 ## Remove everything
 
 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › your Worker › Settings › Delete. [R2](https://dash.cloudflare.com/?to=/:account/r2/overview) › your bucket › empty it › Settings › Delete. Optional: [Billing › Subscriptions](https://dash.cloudflare.com/?to=/:account/billing/subscriptions) › cancel the R2 subscription. Players who added your link lose its pictures; their saves are untouched.
-
----
-
-*Prefer one button instead? See [OWNER-GUIDE-DEPLOY-BUTTON.md](OWNER-GUIDE-DEPLOY-BUTTON.md) (needs a GitHub account).*
